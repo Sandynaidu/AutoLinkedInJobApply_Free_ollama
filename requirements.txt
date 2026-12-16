@@ -4,7 +4,7 @@
 # Browser automation
 selenium
 undetected-chromedriver          # auto-downloads a matching Chrome driver (auto_manage_driver = True)
-setuptools<80                    # undetected-chromedriver imports distutils; its distutils shim fails on Python 3.12 with setuptools 84
+setuptools                       # required by undetected-chromedriver on some Python versions
 
 # Desktop dialogs / prompts
 pyautogui
