@@ -234,6 +234,8 @@ SCHEMA = [
                "Skip a company if any of these words appear in its 'About company' section, comma-separated. Example: Staffing, Recruiting."),
             _f("Filters", "search", "about_company_good_words", "Keep companies with these words", "list",
                "Exceptions to the list above: apply anyway if the 'About company' section contains one of these words, comma-separated. Example: Robert Half."),
+            _f("Filters", "search", "title_must_match", "Only apply to these job titles", "list",
+               "Leave empty to apply to any title the search returns. Otherwise a job is skipped unless its title contains every word of one entry, in any order, comma-separated. Sr = Senior, QA = Quality Assurance, VP = Vice President. Example: QA Manager, Head of QA, Senior SDET."),
             _f("Filters", "search", "bad_words", "Skip jobs with these words", "list",
                "Skip a job if any of these words or phrases appear in its description, comma-separated and case-insensitive. Example: US Citizen, No C2C, PHP."),
             _f("Filters", "search", "skip_non_sponsoring_jobs", "Skip jobs that say they won't sponsor a visa", "bool",

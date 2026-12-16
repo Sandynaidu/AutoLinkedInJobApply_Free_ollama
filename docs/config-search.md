@@ -51,6 +51,7 @@ select takes anything — the entries do not have to match a fixed list.
 |---|---|
 | `about_company_bad_words` | Skip a company if any of these words appear in its **About company** section. Example: `["Staffing", "Recruiting"]` |
 | `about_company_good_words` | Exceptions to the list above — apply anyway if the About company section contains one of these. Example: `["Robert Half", "Dice"]` |
+| `title_must_match` | Only apply to jobs whose **title** matches one of these; leave `[]` to apply to any title. A title matches an entry when it contains every word of it, in any order, ignoring case and punctuation. `Sr`/`Sr.` = `Senior`, `QA` = `Quality Assurance`, `VP` = `Vice President`, `SDET` = `Software Development Engineer in Test`. Useful because LinkedIn's keyword search also returns loosely related titles. Example: `["QA Manager", "Head of QA", "Senior SDET"]` |
 | `bad_words` | Skip a job if any of these words or phrases appear in its **job description**. Case-insensitive, matched as whole words/phrases. Example: `["US Citizen", "No C2C", "PHP", "polygraph", "Security Clearance"]` |
 | `security_clearance` | `False` means "I do not hold a clearance", and jobs mentioning clearance or polygraph are skipped. Matched as whole words, so "clearance sale" and "secretary" do not trigger it |
 | `did_masters` | `True` means you have a Master's degree. Jobs whose description contains the word "master" are then allowed up to `current_experience + 2` years of required experience |

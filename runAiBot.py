@@ -384,6 +384,9 @@ def get_job_main_details(job: WebElement, blacklisted_companies: set, rejected_j
     elif job_id in rejected_jobs: 
         print_lg(f'Skipping previously rejected "{title} | {company}" job. Job ID: {job_id}!')
         skip = True
+    elif title_must_match and title_matches(title, title_must_match) is None:
+        print_lg(f'Skipping "{title} | {company}" job (title matches none of title_must_match). Job ID: {job_id}!')
+        skip = True
     try:
         if job.find_element(By.CLASS_NAME, "job-card-container__footer-job-state").text == "Applied":
             skip = True
@@ -414,6 +417,40 @@ def find_bad_word(text: str, words: list[str]) -> str | None:
         right = r'(?!\w)' if word[-1].isalnum() or word[-1] == '_' else ''
         if re.search(left + re.escape(word) + right, text, re.IGNORECASE):
             return word
+    return None
+
+
+# Spellings that mean the same thing in a job title, folded together before comparing.
+_TITLE_PHRASES = [
+    (r"software\s+development\s+engineer\s+in\s+test", "sdet"),
+    (r"quality\s+assurance", "qa"),
+    (r"vice\s+president", "vp"),
+]
+_TITLE_WORDS = {"sr": "senior", "snr": "senior", "jr": "junior", "mgr": "manager", "assoc": "associate"}
+_TITLE_FILLER = {"of", "the", "and", "in", "for", "a", "an"}
+
+
+def _title_words(text: str) -> set[str]:
+    '''Lower-cased words of a job title, with known synonyms folded and filler words dropped.'''
+    text = str(text).lower()
+    for pattern, replacement in _TITLE_PHRASES:
+        text = re.sub(pattern, replacement, text)
+    words = re.findall(r"[a-z0-9]+", text)
+    return {_TITLE_WORDS.get(word, word) for word in words if word not in _TITLE_FILLER}
+
+
+def title_matches(title: str, phrases: list[str]) -> str | None:
+    '''
+    Returns the first entry of `phrases` whose words all appear in `title`, else None.
+    Word order, case and punctuation are ignored, and common variants are treated as equal
+    ("Sr." = "Senior", "QA" = "Quality Assurance", "VP" = "Vice President"), so "Head of QA"
+    matches "QA Head" and "Senior QA Engineer" matches "Sr.QA Engineer - Payments".
+    '''
+    title_words = _title_words(title)
+    for phrase in phrases:
+        phrase_words = _title_words(phrase)
+        if phrase_words and phrase_words <= title_words:
+            return phrase
     return None
 
 

@@ -90,6 +90,12 @@ about_company_bad_words = ["Crossover"]       # (dynamic multiple search) or lea
 # Skip checking for `about_company_bad_words` for these companies if they have these good words in their 'About Company' section... [Exceptions, For example, I want to apply to "Robert Half" although it's a staffing company]
 about_company_good_words = []      # (dynamic multiple search) or leave empty as []. Ex: ["Robert Half", "Dice"]
 
+# Only apply to jobs whose TITLE matches one of these. Leave empty as [] to apply to any title the search returns.
+# LinkedIn's keyword search also returns loosely related titles ("QA Lead" can bring up developer roles); this skips them.
+# A title matches when it contains every word of an entry, in any order, ignoring case and punctuation.
+# "Sr"/"Sr." = "Senior", "QA" = "Quality Assurance", "VP" = "Vice President", "SDET" = "Software Development Engineer in Test".
+title_must_match = []              # (dynamic multiple search) or leave empty as []. Ex: ["QA Manager", "Head of QA", "Senior SDET"]
+
 # Avoid applying to these companies if they have these bad words in their 'Job Description' section...  (In development)
 bad_words = ["US Citizen","USA Citizen","No C2C", "No Corp2Corp", ".NET", "Embedded Programming", "PHP", "Ruby", "CNC"]                     # (dynamic multiple search) or leave empty as []. Case Insensitive. Ex: ["word_1", "phrase 1", "word word", "polygraph", "US Citizenship", "Security Clearance"]
 
