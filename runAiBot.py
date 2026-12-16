@@ -34,7 +34,7 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support.select import Select
 from selenium.webdriver.remote.webelement import WebElement
-from selenium.common.exceptions import NoSuchElementException, ElementClickInterceptedException, NoSuchWindowException, ElementNotInteractableException, WebDriverException
+from selenium.common.exceptions import TimeoutException, NoSuchElementException, ElementClickInterceptedException, NoSuchWindowException, ElementNotInteractableException, WebDriverException
 
 from config.personals import *
 from config.questions import *
@@ -46,6 +46,7 @@ from modules.open_chrome import *
 from modules.helpers import *
 from modules.clickers_and_finders import *
 from modules.validator import validate_config
+from modules import linkedin_pages as lp
 
 if use_AI:
     from modules.ai.connections import create_ai_client, extract_skills, answer_question, close_ai_client
@@ -239,26 +240,24 @@ def get_applied_job_ids() -> set[str]:
 
 
 
-def set_search_location() -> None:
+def set_filter_checkbox(label: str) -> bool:
     '''
-    Function to set search location
+    Ticks the "All filters" option labelled `label`, leaving it alone if already ticked.
+
+    In the redesigned filter panel every option is an <input> whose aria-label is its
+    visible name (checkboxes, and radios for "Date posted"). The inputs are visually
+    hidden, so they are clicked through JavaScript. Falls back to the old span click.
     '''
-    if search_location.strip():
-        try:
-            print_lg(f'Setting search location as: "{search_location.strip()}"')
-            search_location_ele = try_xp(driver, ".//input[@aria-label='City, state, or zip code'and not(@disabled)]", False) #  and not(@aria-hidden='true')]")
-            text_input(actions, search_location_ele, search_location, "Search Location")
-        except ElementNotInteractableException:
-            try_xp(driver, ".//label[@class='jobs-search-box__input-icon jobs-search-box__keywords-label']")
-            actions.send_keys(Keys.TAB, Keys.TAB).perform()
-            actions.key_down(Keys.CONTROL).send_keys("a").key_up(Keys.CONTROL).perform()
-            human_type(actions, search_location.strip())
-            sleep(2)
-            actions.send_keys(Keys.ENTER).perform()
-            try_xp(driver, ".//button[@aria-label='Cancel']")
-        except Exception as e:
-            try_xp(driver, ".//button[@aria-label='Cancel']")
-            logger.warning("Failed to update search location, continuing with default location! %s", e)
+    options = driver.find_elements(By.XPATH, f"//input[(@type='checkbox' or @type='radio') and @aria-label={lp.xpath_literal(label)}]")
+    if options:
+        option = options[-1]
+        if not option.is_selected():
+            driver.execute_script("arguments[0].click();", option)
+            buffer(0.5)
+        return True
+    if wait_span_click(driver, label, 1): return True
+    print_lg(f'LinkedIn\'s filters have no option "{label}" for this search, so it was not applied.')
+    return False
 
 
 def recommended_filter_wait(gap: int) -> int:
@@ -268,10 +267,12 @@ def recommended_filter_wait(gap: int) -> int:
 
 def apply_filters() -> None:
     '''
-    Function to apply job search filters
-    '''
-    set_search_location()
+    Function to apply job search filters.
 
+    Location, date posted, sort order and Easy Apply are already in the search URL
+    (`lp.build_search_url`). Workplace type and experience level cannot go in the URL
+    any more, so they and the remaining options are ticked in the "All filters" panel.
+    '''
     try:
         recommended_wait = recommended_filter_wait(click_gap)
 
@@ -279,41 +280,23 @@ def apply_filters() -> None:
         wait.until(EC.element_to_be_clickable((By.XPATH, '//button[normalize-space()="All filters"]'))).click()
         buffer(recommended_wait)
 
-        wait_span_click(driver, sort_by)
-        wait_span_click(driver, date_posted)
+        if date_posted and date_posted != "Any time": set_filter_checkbox(date_posted)
+        for label in (lp.filter_labels(experience_level, lp.EXPERIENCE_LEVEL_LABELS)
+                      + lp.filter_labels(job_type) + lp.filter_labels(on_site)):
+            set_filter_checkbox(label)
         buffer(recommended_wait)
 
-        multi_sel_noWait(driver, experience_level) 
-        multi_sel_noWait(driver, companies, actions)
-        if experience_level or companies: buffer(recommended_wait)
+        for wanted, label in ((easy_apply_only, "Easy Apply"), (under_10_applicants, "Under 10 applicants"),
+                              (in_your_network, "In my network"), (fair_chance_employer, "Fair Chance Employer")):
+            if wanted: set_filter_checkbox(label)
 
-        multi_sel_noWait(driver, job_type)
-        multi_sel_noWait(driver, on_site)
-        if job_type or on_site: buffer(recommended_wait)
-
-        if easy_apply_only: boolean_button_click(driver, actions, "Easy Apply")
-        
-        multi_sel_noWait(driver, location)
-        multi_sel_noWait(driver, industry)
-        if location or industry: buffer(recommended_wait)
-
-        multi_sel_noWait(driver, job_function)
-        multi_sel_noWait(driver, job_titles)
-        if job_function or job_titles: buffer(recommended_wait)
-
-        if under_10_applicants: boolean_button_click(driver, actions, "Under 10 applicants")
-        if in_your_network: boolean_button_click(driver, actions, "In your network")
-        if fair_chance_employer: boolean_button_click(driver, actions, "Fair Chance Employer")
-
-        wait_span_click(driver, salary)
+        for label in lp.filter_labels(companies + location + industry + job_function + job_titles + benefits + commitments):
+            set_filter_checkbox(label)
+        if salary: set_filter_checkbox(salary)
         buffer(recommended_wait)
-        
-        multi_sel_noWait(driver, benefits)
-        multi_sel_noWait(driver, commitments)
-        if benefits or commitments: buffer(recommended_wait)
 
-        show_results_button: WebElement = wait.until(EC.element_to_be_clickable((By.XPATH, '//button[contains(translate(@aria-label, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "apply current filters to show")]')))
-        show_results_button.click()
+        show_results_button: WebElement = wait.until(EC.presence_of_element_located((By.XPATH, lp.SHOW_RESULTS_XPATH)))
+        driver.execute_script("arguments[0].click();", show_results_button)
         buffer(3)   # let the results reload settle before anything reads the list
 
         global pause_after_filters
@@ -332,6 +315,13 @@ def get_page_info() -> tuple[WebElement | None, int | None]:
     Function to get pagination element and current page number
     '''
     try:
+        next_buttons = driver.find_elements(By.XPATH, lp.NEXT_PAGE_XPATH)
+        if next_buttons or driver.find_elements(By.XPATH, lp.CURRENT_PAGE_XPATH):
+            # Redesigned results: page with the Next button. The current-page marker is
+            # optional; without it the caller just presses Next.
+            current = driver.find_elements(By.XPATH, lp.CURRENT_PAGE_XPATH)
+            current_page = int(current[0].text.strip()) if current and current[0].text.strip().isdigit() else None
+            return (next_buttons[0] if next_buttons else driver), current_page
         pagination_element = try_find_by_classes(driver, ["jobs-search-pagination__pages", "artdeco-pagination", "artdeco-pagination__pages"])
         scroll_to_view(driver, pagination_element)
         # ".//" keeps this inside the pagination element; a leading "//" searches the whole document.
@@ -357,6 +347,32 @@ def get_job_main_details(job: WebElement, blacklisted_companies: set, rejected_j
     * skip: A boolean flag to skip this job
     '''
     skip = False
+    job_id = lp.job_id_from_componentkey(job.get_dom_attribute('componentkey'))
+    if job_id:
+        # Redesigned card: a role=button div; the id is in componentkey, the rest is its text.
+        card = lp.parse_job_card_text(job.text)
+        title, company = card["title"], card["company"]
+        work_location, work_style = card["work_location"], card["work_style"]
+        scroll_to_view(driver, job, True)
+        if company in blacklisted_companies:
+            print_lg(f'Skipping "{title} | {company}" job (Blacklisted Company). Job ID: {job_id}!')
+            skip = True
+        elif job_id in rejected_jobs:
+            print_lg(f'Skipping previously rejected "{title} | {company}" job. Job ID: {job_id}!')
+            skip = True
+        elif title_must_match and title_matches(title, title_must_match) is None:
+            print_lg(f'Skipping "{title} | {company}" job (title matches none of title_must_match). Job ID: {job_id}!')
+            skip = True
+        elif card["applied"]:
+            print_lg(f'Already applied to "{title} | {company}" job. Job ID: {job_id}!')
+            skip = True
+        if not skip:
+            job.click()
+            # The details pane follows the URL; wait for it so the next reads aren't of the previous job.
+            try: WebDriverWait(driver, 8).until(lambda d: f"currentJobId={job_id}" in d.current_url)
+            except Exception: logger.warning("The details pane did not switch to job %s in time.", job_id)
+            buffer(click_gap)
+        return (job_id,title,company,work_location,work_style,skip)
     # Every class on a job card that carried data is now a rotating random string, so anchor
     # on the artdeco lockup structure instead. The title link is no longer the card's first
     # <a> in every layout either, so address it through the lockup title too.
@@ -570,8 +586,21 @@ def match_answer_to_option(answer: str | None, option_texts: list[str]) -> int |
 
 # Function to check for Blacklisted words in About Company
 def check_blacklist(rejected_jobs: set, job_id: str, company: str, blacklisted_companies: set) -> tuple[set, set, WebElement] | ValueError:
-    jobs_top_card = try_find_by_classes(driver, ["job-details-jobs-unified-top-card__primary-description-container","job-details-jobs-unified-top-card__primary-description","jobs-unified-top-card__primary-description","jobs-details__main-content"])
-    about_company_org = find_by_class(driver, "jobs-company__box")
+    try:
+        # Redesigned pane: sections are keyed by job id, which also proves the pane has
+        # switched to this job.
+        about_company_org = WebDriverWait(driver, 5).until(EC.presence_of_element_located((By.XPATH, lp.about_company_xpath(job_id))))
+        # Only used to read the posting date, so a miss must not skip the job.
+        top_cards = driver.find_elements(By.XPATH, lp.TOP_CARD_XPATH)
+        jobs_top_card = top_cards[0] if top_cards else about_company_org
+    except Exception:
+        try:
+            jobs_top_card = try_find_by_classes(driver, ["job-details-jobs-unified-top-card__primary-description-container","job-details-jobs-unified-top-card__primary-description","jobs-unified-top-card__primary-description","jobs-details__main-content"])
+            about_company_org = find_by_class(driver, "jobs-company__box")
+        except Exception as e:
+            # Not ValueError: the caller reads ValueError as "blacklisted company" and
+            # skipped every job whose details were merely slow or laid out differently.
+            raise RuntimeError(f"Couldn't find the job's details: {e}") from e
     scroll_to_view(driver, about_company_org)
     about_company_org = about_company_org.text
     about_company = about_company_org.lower()
@@ -604,6 +633,19 @@ def extract_years_of_experience(text: str) -> int:
 
 
 
+def read_job_description() -> str:
+    '''The "About the job" text: the redesigned section first, then the old class.'''
+    try:
+        found = driver.find_elements(By.XPATH, lp.DESCRIPTION_XPATH)
+        # Not .text: the section is collapsed behind "...more" and .text only returns what
+        # is rendered. innerText keeps the line breaks textContent drops ("weekReports to").
+        text = (driver.execute_script("return arguments[0].innerText || arguments[0].textContent;", found[0]) or "").strip() if found else ""
+        if text: return text
+    except Exception:
+        pass
+    return find_by_class(driver, "jobs-box__html-content").text
+
+
 def get_job_description(
 ) -> tuple[
     str | Literal['Unknown'],
@@ -631,7 +673,7 @@ def get_job_description(
     skipMessage = None
     try:
         found_masters = 0
-        jobDescription = find_by_class(driver, "jobs-box__html-content").text
+        jobDescription = read_job_description()
         jobDescriptionLow = jobDescription.lower()
         bad_word = find_bad_word(jobDescription, bad_words)
         if bad_word:
@@ -706,7 +748,9 @@ def get_job_description(
 # Function to upload resume
 def upload_resume(modal: WebElement, resume: str) -> tuple[bool, str]:
     try:
-        modal.find_element(By.NAME, "file").send_keys(os.path.abspath(resume))
+        try: file_input = modal.find_element(By.NAME, "file")
+        except NoSuchElementException: file_input = driver.find_element(By.XPATH, "//input[@type='file']")
+        file_input.send_keys(os.path.abspath(resume))
         return True, os.path.basename(default_resume_path)
     except: return False, "Previous resume"
 
@@ -716,6 +760,52 @@ def answer_common_questions(label: str, answer: str | None) -> str | None:
     return auth_answer if auth_answer is not None else answer
 
 
+def question_label(question: WebElement, field: WebElement | None) -> str:
+    '''
+    The question text for a redesigned form field: the input's aria-label, else its
+    <label for>, else the first paragraph in the field's container. "Unknown" if none.
+    '''
+    candidates = []
+    try:
+        if field is not None:
+            candidates.append(field.get_attribute("aria-label"))
+            field_id = field.get_attribute("id")
+            if field_id:
+                candidates += [label.text for label in question.find_elements(By.XPATH, f".//label[@for={lp.xpath_literal(field_id)}]")]
+        candidates += [paragraph.text for paragraph in question.find_elements(By.TAG_NAME, "p")[:1]]
+    except Exception:
+        pass
+    for candidate in candidates:
+        label = lp.clean_label(candidate)
+        if label: return label
+    return "Unknown"
+
+
+def radio_option_text(radio: WebElement, option: WebElement) -> str:
+    '''
+    Visible text of one radio option. The old form put it in the <label for>; the
+    redesign leaves that label empty and puts the text in the next sibling block.
+    '''
+    option_label = try_xp(radio, f'.//label[@for="{option.get_attribute("id")}"]', False)
+    text = option_label.text if option_label else ""
+    if not text.strip():
+        try:
+            text = driver.execute_script(
+                "const box = arguments[0].parentElement && arguments[0].parentElement.nextElementSibling;"
+                "return box ? box.innerText : '';", option) or ""
+        except Exception:
+            pass
+    return text.strip() if text.strip() else ("Unknown" if not option_label else option_label.text)
+
+
+def click_choice(element: WebElement) -> None:
+    '''Click a radio or checkbox; the redesign hides the input, so fall back to JavaScript.'''
+    try:
+        actions.move_to_element(element).click().perform()
+    except Exception:
+        driver.execute_script("arguments[0].click();", element)
+
+
 # Function to answer the questions for Easy Apply
 def answer_questions(modal: WebElement, questions_list: set, work_location: str, job_description: str | None = None ) -> set:
     # Get all questions from the page
@@ -723,6 +813,8 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
     # The container class churns (it is `fb-dash-form-element` today, paired with a random
     # class). `data-test-form-element` is the attribute that has survived every restyle.
     all_questions = modal.find_elements(By.XPATH, ".//div[@data-test-form-element]")
+    # 2026-12 redesign: each field sits in a div whose componentkey starts with easyApplyFieldFocus.
+    all_questions += modal.find_elements(By.XPATH, lp.FORM_FIELD_XPATH)
     # Per-pass, not cumulative: the caller compares consecutive passes to spot a stall.
     unanswered_questions.clear()
     # all_list_questions = modal.find_elements(By.XPATH, ".//div[@data-test-text-entity-list-form-component]")
@@ -742,6 +834,7 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
                 label = Question.find_element(By.TAG_NAME, "label")
                 label_org = label.find_element(By.TAG_NAME, "span").text
             except: pass
+            if label_org in ("", "Unknown"): label_org = question_label(Question, select)
             # No default answer. `answer = 'Yes'` here meant an unclassified dropdown -
             # "Do you have an active security clearance?" - was answered Yes and submitted,
             # the same defect already removed from the radio branch below.
@@ -804,13 +897,13 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
             continue
         
         # Check if it's a radio Question
-        radio = try_xp(Question, './/fieldset[@data-test-form-builder-radio-button-form-component="true"]', False)
+        radio = try_xp(Question, './/fieldset[@data-test-form-builder-radio-button-form-component="true"]', False) or try_xp(Question, lp.RADIO_GROUP_XPATH, False)
         if radio:
             prev_answer = None
             label = try_xp(radio, './/span[@data-test-form-builder-radio-button-form-component__title]', False)
             try: label = find_by_class(label, "visually-hidden", 2.0)
             except: pass
-            label_org = label.text if label else "Unknown"
+            label_org = label.text if label else question_label(Question, try_xp(radio, ".//input", False) or None)
             # No default answer. `answer = 'Yes'` here meant an unclassified label - "Do you
             # have an active security clearance?", "Are you a US citizen?" - was submitted as
             # a Yes on a real application.
@@ -824,9 +917,9 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
             
             for option in options:
                 id = option.get_attribute("id")
-                option_label = try_xp(radio, f'.//label[@for="{id}"]', False)
-                option_texts.append(option_label.text if option_label else "")
-                options_labels.append( f'"{option_label.text if option_label else "Unknown"}"<{option.get_attribute("value")}>' ) # Saving option as "label <value>"
+                option_text = radio_option_text(radio, option)
+                option_texts.append("" if option_text == "Unknown" else option_text)
+                options_labels.append( f'"{option_text}"<{option.get_attribute("value")}>' ) # Saving option as "label <value>"
                 if option.is_selected(): prev_answer = options_labels[-1]
                 label_org += f' {options_labels[-1]},'
 
@@ -852,19 +945,21 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
                         randomly_answered_questions.add((f'{label_org} ]',"radio"))
                         unanswered_questions.add(f'{label_org} ]')
                     else:
-                        actions.move_to_element(options[matched]).click().perform()
+                        click_choice(options[matched])
                         answer = options_labels[matched]
             else: answer = prev_answer
             questions_list.add((label_org+" ]", answer, "radio", prev_answer))
             continue
         
         # Check if it's a text question
-        text = try_xp(Question, ".//input[@type='text']", False)
+        text = try_xp(Question, ".//input[@type='text']", False) or try_xp(Question, ".//input[@type='tel' or @type='number']", False)
         if text: 
             label = try_xp(Question, ".//label[@for]", False)
             try: label = label.find_element(By.CLASS_NAME,'visually-hidden')
             except: pass
             label_org = label.text if label else "Unknown"
+            if not lp.clean_label(label_org) or label_org == "Unknown": label_org = question_label(Question, text)
+            else: label_org = lp.clean_label(label_org)
             answer = "" # years_of_experience
             label = label_org.lower()
 
@@ -959,7 +1054,8 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
         text_area = try_xp(Question, ".//textarea", False)
         if text_area:
             label = try_xp(Question, ".//label[@for]", False)
-            label_org = label.text if label else "Unknown"
+            label_org = lp.clean_label(label.text) if label else ""
+            if not label_org: label_org = question_label(Question, text_area)
             label = label_org.lower()
             answer = ""
             prev_answer = text_area.get_attribute("value")
@@ -992,7 +1088,7 @@ def answer_questions(modal: WebElement, questions_list: set, work_location: str,
             # too would fight that setting, so leave it to its one owner.
             if checkbox.get_attribute("id") == "follow-company-checkbox": continue
             label = try_xp(Question, ".//span[@class='visually-hidden']", False)
-            label_org = label.text if label else "Unknown"
+            label_org = label.text if label else question_label(Question, checkbox)
             label = label_org.lower()
             answer = try_xp(Question, ".//label[@for]", False)  # Sometimes multiple checkboxes are given for 1 question, Not accounted for that yet
             answer = answer.text if answer else "Unknown"
@@ -1082,6 +1178,8 @@ submit_button_xpath = './/button[@aria-label="Submit application" or normalize-s
 # Whatever matches is clicked and then confirmed by the Easy Apply modal actually opening; a
 # new browser tab instead means the job was external.
 easy_apply_locators = [
+    # 2026-12 redesign: no id or classes left, but the aria-label is plain English.
+    ("aria-label (redesign)", lp.EASY_APPLY_BUTTON_XPATH),
     ("apply button id", ".//button[@id='jobs-apply-button-id']"),
     # ponytail: not seen in the captured DOM, kept as a cheap extra shot before the classes.
     ("in-app apply URL flag", ".//a[contains(@href, 'openSDUIApplyFlow=true')]"),
@@ -1174,9 +1272,21 @@ def submitted_jobs(job_id: str, title: str, company: str, work_location: str, wo
 # `data-control-name` is the language-independent anchor; the text is the fallback.
 discard_button_xpath = ".//button[@data-control-name='discard_application_confirm_btn' or contains(normalize-space(.), 'Discard')]"
 
+def js_click_xpath(xpath: str) -> bool:
+    '''Click the first match through JavaScript, for buttons an overlay covers. False if none.'''
+    found = driver.find_elements(By.XPATH, xpath)
+    if found: driver.execute_script("arguments[0].click();", found[0])
+    return bool(found)
+
+
+def find_easy_apply_modal(time: float = 5.0) -> WebElement:
+    '''The open Easy Apply dialog, redesigned or old; raises if none appears within `time`.'''
+    return WebDriverWait(driver, time).until(EC.presence_of_element_located((By.XPATH, lp.EASY_APPLY_MODAL_XPATH)))
+
+
 def easy_apply_modal_is_open() -> bool:
     '''True while an Easy Apply modal is still on screen and swallowing every click.'''
-    try: return any(m.is_displayed() for m in driver.find_elements(By.CLASS_NAME, "jobs-easy-apply-modal"))
+    try: return any(m.is_displayed() for m in driver.find_elements(By.XPATH, lp.EASY_APPLY_MODAL_XPATH))
     except Exception: return False
 
 # Function to discard the job application
@@ -1190,7 +1300,7 @@ def discard_job() -> None:
     dialog animation (2s was too short), click Discard, and verify the modal is gone.
     ESCAPE stays as the fallback.
     '''
-    for dismiss in (lambda: try_xp(driver, ".//button[@data-test-modal-close-btn]"),
+    for dismiss in (lambda: try_xp(driver, lp.MODAL_CLOSE_XPATH) or js_click_xpath(lp.MODAL_CLOSE_XPATH),
                     lambda: actions.send_keys(Keys.ESCAPE).perform()):
         try: dismiss()
         except Exception as e: logger.warning("Couldn't dismiss the application modal. %s", e)
@@ -1223,7 +1333,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
 
     if randomize_search_order:  shuffle(search_terms)
     for searchTerm in search_terms:
-        driver.get(f"https://www.linkedin.com/jobs/search/?keywords={searchTerm}")
+        driver.get(lp.build_search_url(searchTerm, search_location, date_posted, sort_by, easy_apply_only))
         print_lg("\n________________________________________________________________________________________________________________________\n")
         print_lg(f'\n>>>> Now searching for "{searchTerm}" <<<<\n\n')
 
@@ -1233,7 +1343,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
         try:
             while current_count < switch_number:
                 # Wait until job listings are loaded
-                wait.until(EC.presence_of_all_elements_located((By.XPATH, "//li[@data-occludable-job-id]")))
+                wait.until(EC.presence_of_all_elements_located((By.XPATH, lp.JOB_CARD_XPATH)))
 
                 pagination_element, current_page = get_page_info()
 
@@ -1244,7 +1354,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                     # LinkedIn virtualises this list: off-screen <li>s aren't in the DOM yet and
                     # rendered ones go stale as we scroll, so a single snapshot only ever gets
                     # one screenful. Re-query each time instead of holding that snapshot.
-                    job_listings = driver.find_elements(By.XPATH, "//li[@data-occludable-job-id]")
+                    job_listings = driver.find_elements(By.XPATH, lp.JOB_CARD_XPATH)
                     if job_index >= len(job_listings): break
                     job = job_listings[job_index]
                     job_index += 1
@@ -1257,7 +1367,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                     if skip: continue
                     # Redundant fail safe check for applied jobs!
                     try:
-                        if job_id in applied_jobs or find_by_class(driver, "jobs-s-apply__application-link", 2):
+                        if job_id in applied_jobs or driver.find_elements(By.CLASS_NAME, "jobs-s-apply__application-link"):
                             print_lg(f'Already applied to "{title} | {company}" job. Job ID: {job_id}!')
                             continue
                     except Exception as e:
@@ -1291,9 +1401,14 @@ def apply_to_jobs(search_terms: list[str]) -> None:
 
                     # Hiring Manager info
                     try:
-                        hr_info_card = WebDriverWait(driver,2).until(EC.presence_of_element_located((By.CLASS_NAME, "hirer-card__hirer-information")))
-                        hr_link = hr_info_card.find_element(By.TAG_NAME, "a").get_attribute("href")
-                        hr_name = hr_info_card.find_element(By.TAG_NAME, "span").text
+                        hirer_links = driver.find_elements(By.XPATH, lp.HIRER_LINK_XPATH)
+                        if hirer_links:
+                            hr_link = hirer_links[0].get_attribute("href")
+                            hr_name = hirer_links[0].text.split("\n")[0].strip()
+                        else:
+                            hr_info_card = WebDriverWait(driver,2).until(EC.presence_of_element_located((By.CLASS_NAME, "hirer-card__hirer-information")))
+                            hr_link = hr_info_card.find_element(By.TAG_NAME, "a").get_attribute("href")
+                            hr_name = hr_info_card.find_element(By.TAG_NAME, "span").text
                         # if connect_hr:
                         #     driver.switch_to.new_window('tab')
                         #     driver.get(hr_link)
@@ -1319,7 +1434,8 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                     try:
                         # try: time_posted_text = find_by_class(driver, "jobs-unified-top-card__posted-date", 2).text
                         # except: 
-                        time_posted_text = jobs_top_card.find_element(By.XPATH, './/span[contains(normalize-space(), " ago")]').text
+                        ago_parts = [part.strip() for part in jobs_top_card.text.split("·") if part.strip().endswith(" ago")]
+                        time_posted_text = ago_parts[0] if ago_parts else jobs_top_card.find_element(By.XPATH, './/span[contains(normalize-space(), " ago")]').text
                         print("Time Posted: " + time_posted_text)
                         if time_posted_text.__contains__("Reposted"):
                             reposted = True
@@ -1365,7 +1481,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                 driver.switch_to.window(linkedIn_tab)
                                 print_lg(f"A new tab opened ({how}) - external application.")
                                 break
-                            find_by_class(driver, "jobs-easy-apply-modal", 3)
+                            find_easy_apply_modal(5)
                             is_easy_apply = True
                             print_lg(f"Easy Apply detected ({how}).")
                             break
@@ -1381,7 +1497,7 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                             modal = driver
                             try:
                                 errored = ""
-                                modal = find_by_class(driver, "jobs-easy-apply-modal")
+                                modal = find_easy_apply_modal()
                                 wait_xp_click(modal, next_button_xpath, 1)
                                 resume = "Previous resume"
                                 next_button = True
@@ -1389,6 +1505,9 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                 next_counter = 0
                                 blocked_questions = None
                                 while next_button:
+                                    # The redesigned dialog re-renders on every step, so a
+                                    # handle from the previous page can go stale.
+                                    modal = find_easy_apply_modal()
                                     next_counter += 1
                                     if next_counter >= 15: 
                                         if pause_at_failed_question:
@@ -1426,6 +1545,8 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                                 # logged as "Failed to click Submit application" with no cause.
                                 # Record the reason and raise it after the try instead.
                                 discard_reason = None
+                                try: modal = find_easy_apply_modal(2)
+                                except Exception: pass
                                 if questions_list and errored != "stuck": 
                                     print_lg("Answered the following questions...", questions_list)
                                     print("\n\n" + "\n".join(str(question) for question in questions_list) + "\n\n")
@@ -1505,12 +1626,24 @@ def apply_to_jobs(search_terms: list[str]) -> None:
                     print_lg("Couldn't find pagination element, probably at the end page of results!")
                     break
                 try:
-                    pagination_element.find_element(By.XPATH, f".//button[@aria-label='Page {current_page+1}']").click()
-                    print_lg(f"\n>-> Now on Page {current_page+1} \n")
+                    next_page = driver.find_elements(By.XPATH, lp.NEXT_PAGE_XPATH)
+                    if next_page:
+                        # A sticky "Get job alerts" bar sits over this button, so a real
+                        # mouse click lands on the bar; click it through JavaScript.
+                        driver.execute_script("arguments[0].click();", next_page[0])
+                    else:
+                        pagination_element.find_element(By.XPATH, f".//button[@aria-label='Page {current_page+1}']").click()
+                    print_lg(f"\n>-> Now on Page {current_page+1 if current_page else 'next'} \n")
+                    buffer(4)
                 except NoSuchElementException:
                     print_lg(f"\n>-> Didn't find Page {current_page+1}. Probably at the end page of results!\n")
                     break
 
+        except TimeoutException:
+            # TimeoutException is a WebDriverException, so it used to land in the branch below
+            # and end the whole run. It only means this page showed no job cards (an empty
+            # last page, say), so move on to the next search term.
+            print_lg(f'No job listings loaded for "{searchTerm}" on this page. Moving to the next search term.')
         except (NoSuchWindowException, WebDriverException) as e:
             logger.error("The browser window was closed or the session became invalid. Stopping.", exc_info=e)
             raise e  # let the outer handler deal with it

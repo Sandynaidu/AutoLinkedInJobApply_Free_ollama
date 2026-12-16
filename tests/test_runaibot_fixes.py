@@ -164,10 +164,11 @@ def test_non_easy_apply_job_is_counted_as_skipped(bot, monkeypatch):
 def test_easy_apply_detection_is_an_ordered_fallback_list(bot):
     xpaths = [xpath for _, xpath in bot.easy_apply_locators]
     assert len(xpaths) > 1                                   # fallbacks, not one brittle locator
-    # Measured 2026-09-09: `id="jobs-apply-button-id"` is on the real button and is the most
-    # stable anchor there is, so it leads. The openSDUIApplyFlow flag was NOT in the captured
-    # DOM, so it is kept only as one of the fallbacks.
-    assert "jobs-apply-button-id" in xpaths[0]
+    # Measured 2026-12-16: the redesigned page has no id or classes on the button, only
+    # aria-label="Easy Apply to this job", so that leads. The 2026-09-09 anchor,
+    # `id="jobs-apply-button-id"`, stays next for the old layout.
+    assert "Easy Apply to this job" in xpaths[0]
+    assert "jobs-apply-button-id" in xpaths[1]
     assert any("openSDUIApplyFlow=true" in xpath for xpath in xpaths)
     assert not any("artdeco-button--3" in xpath for xpath in xpaths)
 

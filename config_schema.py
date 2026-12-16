@@ -195,7 +195,7 @@ SCHEMA = [
             _f("Search", "search", "easy_apply_only", "Easy Apply only", "bool",
                "Only apply to jobs that use LinkedIn's Easy Apply. Recommended on."),
             _f("Search", "search", "experience_level", "Experience level", "list",
-               "Filter by experience level, comma-separated. Valid values: Internship, Entry level, Associate, Mid-Senior level, Director, Executive. Leave blank for all."),
+               "Filter by experience level, comma-separated. Valid values: Entry-level, Senior, Manager, Director, Executive (older names Internship, Entry level, Associate, Mid-Senior level still work). Leave blank for all."),
             _f("Search", "search", "job_type", "Job type", "list",
                "Filter by job type, comma-separated. Valid values: Full-time, Part-time, Contract, Temporary, Volunteer, Internship, Other. Leave blank for all."),
             _f("Search", "search", "on_site", "On-site / Remote", "list",

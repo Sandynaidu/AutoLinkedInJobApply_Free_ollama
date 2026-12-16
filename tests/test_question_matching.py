@@ -295,7 +295,10 @@ def test_discard_job_uses_the_close_button_then_the_confirmation(bot, monkeypatc
 
     bot.discard_job()
 
-    assert clicked == [".//button[@data-test-modal-close-btn]", bot.discard_button_xpath]
+    assert clicked == [bot.lp.MODAL_CLOSE_XPATH, bot.discard_button_xpath]
+    # Covers both the old close button and the redesigned dialog's "Dismiss".
+    assert "data-test-modal-close-btn" in bot.lp.MODAL_CLOSE_XPATH
+    assert "@aria-label='Dismiss'" in bot.lp.MODAL_CLOSE_XPATH
 
 
 def test_discard_job_falls_back_to_escape_when_the_modal_survives(bot, monkeypatch):

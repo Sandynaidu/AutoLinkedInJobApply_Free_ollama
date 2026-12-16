@@ -12,6 +12,12 @@ import logging
 
 import pytest
 
+# undetected_chromedriver imports distutils, which Python 3.12 only has through setuptools'
+# shim. The shim normally loads from a .pth file, but Python skips .pth files macOS has
+# flagged hidden (iCloud-synced folders do this). Importing setuptools loads it anyway;
+# modules/open_chrome.py does the same for the bot.
+import setuptools  # noqa: F401,E402
+
 
 class _CaptureHandler(logging.Handler):
     '''Collects LogRecords so tests can assert on level as well as text.'''

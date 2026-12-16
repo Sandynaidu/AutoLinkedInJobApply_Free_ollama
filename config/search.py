@@ -54,7 +54,7 @@ salary = ""                        # "$40,000+", "$60,000+", "$80,000+", "$100,0
 
 easy_apply_only = True             # True or False, Note: True or False are case-sensitive
 
-experience_level = []              # (multiple select) "Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"
+experience_level = []              # (multiple select) "Entry-level", "Senior", "Manager", "Director", "Executive" (LinkedIn's current names). Old names "Internship", "Entry level", "Associate", "Mid-Senior level" still work and are mapped onto these.
 job_type = []                      # (multiple select) "Full-time", "Part-time", "Contract", "Temporary", "Volunteer", "Internship", "Other"
 on_site = []                       # (multiple select) "On-site", "Remote", "Hybrid"
 

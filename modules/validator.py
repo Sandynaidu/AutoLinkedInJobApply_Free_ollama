@@ -122,7 +122,7 @@ def validate_search() -> None | ValueError | TypeError:
 
     check_boolean(easy_apply_only, "easy_apply_only")
 
-    check_list(experience_level, "experience_level", ["Internship", "Entry level", "Associate", "Mid-Senior level", "Director", "Executive"])
+    check_list(experience_level, "experience_level", ["Entry-level", "Senior", "Manager", "Director", "Executive", "Internship", "Entry level", "Associate", "Mid-Senior level"])
     check_list(job_type, "job_type", ["Full-time", "Part-time", "Contract", "Temporary", "Volunteer", "Internship", "Other"])
     check_list(on_site, "on_site", ["On-site", "Remote", "Hybrid"])
 
