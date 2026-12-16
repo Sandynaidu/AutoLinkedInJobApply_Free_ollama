@@ -43,3 +43,40 @@ def test_shipped_default_is_off():
     import config.search as module
     # The shipped default must be empty so existing users see no change in behaviour.
     assert "title_must_match = []" in open(module.__file__).read()
+
+
+# ------------------------- description_must_have keyword filter -------------------------
+JD = "We need a QA Manager with Selenium and Playwright experience, plus API testing in a FinTech setting."
+
+
+@pytest.mark.parametrize("words, expected", [
+    (["Selenium", "Appium", "API testing"], ["Selenium", "API testing"]),
+    (["selenium", "SELENIUM"], ["selenium", "SELENIUM"]),     # case-insensitive, entries kept as given
+    (["Java"], []),                                          # whole words only
+    ([], []),
+])
+def test_find_keywords(bot, words, expected):
+    assert bot.find_keywords(JD, words) == expected
+
+
+@pytest.mark.parametrize("keywords, count, skipped", [
+    (["Selenium", "Playwright", "Appium"], 2, False),   # 2 of 3 found
+    (["Selenium", "Appium", "Gatling"], 2, True),       # only 1 found
+    (["Appium"], 1, True),
+    (["Appium", "FinTech"], 1, False),                  # any one is enough
+    (["Selenium"], 5, False),                           # count capped at list length
+    ([], 2, False),                                     # empty list = filter off
+])
+def test_description_must_have(bot, monkeypatch, keywords, count, skipped):
+    class Desc:
+        text = JD
+    monkeypatch.setattr(bot, "description_must_have", keywords)
+    monkeypatch.setattr(bot, "description_must_have_count", count)
+    monkeypatch.setattr(bot, "bad_words", [])
+    monkeypatch.setattr(bot, "security_clearance", True)
+    monkeypatch.setattr(bot, "current_experience", -1)
+    monkeypatch.setattr(bot, "print_lg", lambda *a, **k: None)
+    monkeypatch.setattr(bot, "find_by_class", lambda *a, **k: Desc())
+    _, _, skip, reason, _ = bot.get_job_description()
+    assert skip is skipped
+    if skipped: assert reason.startswith("Too few required keywords")

@@ -99,6 +99,12 @@ title_must_match = []              # (dynamic multiple search) or leave empty as
 # Avoid applying to these companies if they have these bad words in their 'Job Description' section...  (In development)
 bad_words = ["US Citizen","USA Citizen","No C2C", "No Corp2Corp", ".NET", "Embedded Programming", "PHP", "Ruby", "CNC"]                     # (dynamic multiple search) or leave empty as []. Case Insensitive. Ex: ["word_1", "phrase 1", "word word", "polygraph", "US Citizenship", "Security Clearance"]
 
+# Only apply if the 'Job Description' contains these keywords. Leave empty as [] to turn this off.
+# Matched like bad_words: whole words or phrases, case-insensitive.
+description_must_have = []         # (dynamic multiple search) or leave empty as []. Ex: ["Selenium", "Playwright", "API testing"]
+# How many DIFFERENT keywords from description_must_have must appear. 1 means any one of them.
+description_must_have_count = 1   # Integers > 0 (Ex: 1, 2, 3...)
+
 # Do you have an active Security Clearance? (True for Yes and False for No)
 # Skip jobs whose description says visa sponsorship is NOT available?
 # ONLY does anything when config/questions.py has require_visa = "Yes". If you don't need

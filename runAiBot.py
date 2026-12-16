@@ -454,6 +454,14 @@ def title_matches(title: str, phrases: list[str]) -> str | None:
     return None
 
 
+def find_keywords(text: str, words: list[str]) -> list[str]:
+    '''Every distinct entry of `words` found in `text`, matched like `find_bad_word` (whole words, any case).'''
+    found = []
+    for word in words:
+        if find_bad_word(text, [word]) and word not in found: found.append(word)
+    return found
+
+
 def label_has(label: str, *words: str) -> bool:
     '''
     Whole-word test for a question label, reusing `find_bad_word`'s boundary rules.
@@ -630,6 +638,15 @@ def get_job_description(
             skipMessage = f'\n{jobDescription}\n\nContains bad word "{bad_word}". Skipping this job!\n'
             skipReason = "Found a Bad Word in About Job"
             skip = True
+        if not skip and description_must_have:
+            needed = min(max(int(description_must_have_count), 1), len(description_must_have))
+            found_keywords = find_keywords(jobDescription, description_must_have)
+            if len(found_keywords) < needed:
+                skipMessage = f'\n{jobDescription}\n\nFound {len(found_keywords)} of the {needed} required keywords {found_keywords}. Skipping this job!\n'
+                skipReason = f"Too few required keywords in About Job ({len(found_keywords)}/{needed})"
+                skip = True
+            else:
+                print_lg(f"Required keywords found in About Job: {found_keywords}")
         # Sponsorship, tier 1: only what THIS posting says. Offers are checked FIRST and an
         # offer always wins, because real postings say both - "we do not require you to have
         # sponsorship ... we will sponsor H-1B transfers" is an offer, not a refusal. Whole
