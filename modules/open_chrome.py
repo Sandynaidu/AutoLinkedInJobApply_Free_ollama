@@ -18,6 +18,11 @@ from modules.helpers import get_default_temp_profile, make_directories
 from config.settings import run_in_background, auto_manage_driver, disable_extensions, safe_mode, file_name, failed_file_name, logs_folder_path, generated_resume_path
 from config.questions import default_resume_path
 if auto_manage_driver:
+    # undetected_chromedriver does `from distutils.version import LooseVersion`, and Python 3.12
+    # has no distutils. setuptools provides it, normally via a .pth file at startup, but Python
+    # skips .pth files macOS has flagged hidden (as iCloud-synced folders do). Importing
+    # setuptools first installs the shim either way.
+    import setuptools  # noqa: F401
     import undetected_chromedriver as uc
 else: 
     from selenium import webdriver
