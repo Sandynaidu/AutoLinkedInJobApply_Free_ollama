@@ -94,3 +94,4 @@ with.** See [Disclaimer, Terms and Conditions](docs/legal.md).
 Copyright (c) 2024-2026 Sai Vignesh Golla. Licensed under the **MIT License** — see
 [`LICENSE`](LICENSE). Releases before August 2026 were AGPL-3.0; see [`NOTICE`](NOTICE) for
 the relicensing history.
+# AutoLinkedInJobApply_Free_ollama
