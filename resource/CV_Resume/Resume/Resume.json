@@ -1,0 +1,312 @@
+{
+  "name": "Sandeep Kumar Krishnappa",
+  "contact": "Sandeepkumar.k09@gmail.com • +91-9986780772 • linkedin.com/in/sandeep-kumar-krishnappa",
+  "summary": "Quality Engineering leader with 16+ years across FinTech, Healthcare, Automotive, e-commerce, e-Learning, biometric security, logistics, Production Part Approval Process (PPAP), Vendor Management System (VMS), and Human Resource Management System (HRMS) domains, progressing from Test Engineer to QA Manager. Currently heading a 6-member Quality Engineering Center of Excellence (CoE) and setting quality strategy, standards, key performance indicators (KPIs), and objectives and key results (OKRs) for an organization-wide automation group of 21 engineers. Partners with Engineering, Product, and Release teams on release readiness and quality governance. Delivered 35% faster regression cycles, 40% faster releases, ~90% REST API endpoint coverage, and 25% fewer critical bug escapes through Continuous Integration and Continuous Delivery (CI/CD) integration, shift-left practices, and AI-assisted test generation (Retrieval-Augmented Generation or RAG, agentic workflows, self-healing automation). Experienced across the SDLC and STLC, test strategy and test planning, requirements traceability (RTM), API, web, mobile, database, and performance testing, and data migration validation.",
+  "experience": [
+    {
+      "title": "Quality Assurance Manager",
+      "dates": "March 2024 - Present",
+      "company": "mPokket Financial Services Pvt. Ltd.",
+      "location": "",
+      "bullets": [
+        "Head a 6-member Quality Engineering Center of Excellence (CoE), setting technical direction, quality standards, governance, and enablement for an organization-wide group of 21 automation engineers, partnering with Engineering, Product, and Release teams.",
+        "Define and track KPIs and OKRs and set goals for QA engineers and SDETs, aligning individual and team objectives with quality, automation, and release targets.",
+        "Prepare test plans and test strategies for products and releases, defining scope, approach, automation coverage, risks, environments, and exit criteria.",
+        "Drive shift-left quality strategy for FinTech applications across API, web, mobile, database, and performance testing, aligning automation and release verification with delivery needs.",
+        "Cut regression testing time by 35% and raised release velocity by 40% through framework modernization and process improvements.",
+        "Built RAG-enabled API test design and automation from API specifications using REST Assured and Postman, achieving ~90% REST API endpoint coverage and 40% less manual scripting effort.",
+        "Introduced AI-assisted workflows with Claude, Cursor, Kiro, and GitHub Copilot, speeding up test case and script authoring by 45%.",
+        "Designed Gatling API performance tests for loads up to 500 requests per second, improving average response time by 30% and throughput by 35%.",
+        "Implemented self-healing automation, decreasing CI/CD maintenance effort by 30% (~8 hours per week) across automation pipelines.",
+        "Created a unified API automation dashboard with scheduled nightly runs, giving the team suite-health visibility and continuous quality feedback.",
+        "Spearheaded quality assurance for data and technology migrations, covering data integrity, application behavior, and regression readiness, and used Datadog APM, Firebase, and Bugsnag for root-cause analysis."
+      ]
+    },
+    {
+      "title": "Quality Lead (Full Stack SDET / QA)",
+      "dates": "February 2023 - February 2024",
+      "company": "mPokket Financial Services Pvt. Ltd.",
+      "location": "",
+      "bullets": [
+        "Directed a 4-member QA team delivering web, mobile, and API automation for FinTech products serving 2M+ users.",
+        "Executed end-to-end testing of mPokket FinTech applications across web, Android mobile app, API, and performance layers, safeguarding release quality for products serving 2M+ users.",
+        "Established Selenium-Java web automation (Page Object Model, TestNG, Cucumber BDD), an Appium-Java hybrid framework, and BDD-based API automation frameworks.",
+        "Integrated automation with CI/CD, lowering manual testing time by 30% and doubling release frequency.",
+        "Grew in-sprint automation adoption by 40% and trimmed the critical bug escape rate by 25% across five Agile teams."
+      ]
+    },
+    {
+      "title": "Senior Software Engineer - Test",
+      "dates": "December 2018 - February 2023",
+      "company": "Myntra Designs Pvt. Ltd. (Flipkart/Walmart company)",
+      "location": "",
+      "bullets": [
+        "Worked with the Growth Hack team in the e-commerce domain, testing Myntra web, iOS/Android apps, and REST APIs across functional, integration, end-to-end, smoke, sanity, and regression cycles, and coordinating release readiness.",
+        "Performed microservices testing and gRPC and REST API verification, checking service contracts, request/response behavior, and integrations between backend services.",
+        "Built automated suites with CI/CD integration, decreasing manual testing effort by 40% and doubling deployment frequency.",
+        "Managed validation of a 500 GB data migration, achieving 99.9% data integrity, 60% less manual verification effort, and 50% faster defect detection.",
+        "Built a live test execution summary tool that shortened debugging time by 30% and improved test-cycle efficiency by 25%.",
+        "Verified A/B test variants and ran JMeter load tests that enabled a 2x increase in concurrent users without performance degradation."
+      ]
+    },
+    {
+      "title": "Senior Software Engineer",
+      "dates": "October 2017 - December 2018",
+      "company": "Prakat Solutions (Client: Myntra Designs Pvt. Ltd.)",
+      "location": "",
+      "bullets": [
+        "Performed functional testing and contributed to web and mobile automation for Myntra e-commerce features.",
+        "Expanded REST API automation endpoint coverage by 30% and minimized manual scripting effort by 35%.",
+        "Built Gatling performance tests across 50+ critical transactions, improving response time by 25% and lifting throughput from 200 to 260 RPS."
+      ]
+    },
+    {
+      "title": "Lead Quality Assurance",
+      "dates": "January 2017 - August 2017",
+      "company": "Smartchip Pvt. Ltd. (now IDEMIA)",
+      "location": "",
+      "bullets": [
+        "Headed manual and automated testing for biometric identity and security products, executing 500+ functional scenarios plus integration and regression checks.",
+        "Lowered critical pre-production defects by 30% through stronger test coverage and earlier defect detection before release."
+      ]
+    },
+    {
+      "title": "Lead Analyst",
+      "dates": "June 2015 - January 2017",
+      "company": "Calpion Software Technologies Pvt. Ltd.",
+      "location": "",
+      "bullets": [
+        "Guided functional testing across 15+ web and API projects in the Transport & Logistics domain, covering requirement analysis, test design, defect triage, and impact-based regression before release sign-off.",
+        "Enabled Android and iOS test automation across 15+ projects, extending regression coverage for mobile releases and cutting repetitive manual checks."
+      ]
+    },
+    {
+      "title": "QA Engineer",
+      "dates": "February 2011 - June 2015",
+      "company": "RGBSi (Rapid Global Business Solutions India Pvt. Ltd.)",
+      "location": "",
+      "bullets": [
+        "Worked on healthcare, automotive, Human Resource Management System (HRMS), and Vendor Management System (VMS) projects, delivering manual and automated testing across business workflows, data handling, and integrations."
+      ]
+    },
+    {
+      "title": "Test Engineer",
+      "dates": "September 2010 - February 2011",
+      "company": "Kesdee Systems Pvt. Ltd.",
+      "location": "",
+      "bullets": [
+        "Worked on e-learning domain products, executing manual and automated testing across 500+ test cases for two major product versions and supporting on-time release sign-off."
+      ]
+    },
+    {
+      "title": "Software Trainee",
+      "dates": "December 2007 - June 2008",
+      "company": "Osprosys Software (P) Ltd.",
+      "location": "",
+      "bullets": [
+        "Developed a .NET web application using C#.NET and ASP.NET during a six-month traineeship, contributing to application development and foundational software engineering practices."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "MBA, Information Technology Management",
+      "year": "2016",
+      "school": "Sikkim Manipal University"
+    },
+    {
+      "degree": "B.E., Information Science and Engineering",
+      "year": "2007",
+      "school": "Visvesvaraya Technological University (BTLIT)"
+    }
+  ],
+  "skills": [
+    {
+      "category": "Domain Expertise",
+      "items": [
+        "FinTech",
+        "Healthcare",
+        "Automotive",
+        "E-commerce",
+        "e-Learning",
+        "Biometric Security",
+        "Logistics",
+        "Production Part Approval Process (PPAP)",
+        "Vendor Management System (VMS)",
+        "Human Resource Management System (HRMS)"
+      ]
+    },
+    {
+      "category": "Quality Leadership",
+      "items": [
+        "Quality Engineering Strategy",
+        "QA Strategy",
+        "Quality Governance",
+        "Organization-Wide Standards",
+        "Cross-Functional Leadership",
+        "Release Governance",
+        "Quality Metrics and Reporting",
+        "Test Strategy and Planning",
+        "Test Estimation",
+        "Release Readiness",
+        "Quality Gates",
+        "Quality KPIs",
+        "OKRs",
+        "Goal Setting for QA Engineers and Software Development Engineers in Test (SDETs)",
+        "Team Leadership",
+        "Mentoring",
+        "Performance Management",
+        "Resource Planning",
+        "Stakeholder Management"
+      ]
+    },
+    {
+      "category": "Testing",
+      "items": [
+        "Functional",
+        "Integration",
+        "System",
+        "Regression",
+        "Smoke",
+        "Sanity",
+        "End-to-End",
+        "User Acceptance Testing (UAT)",
+        "API",
+        "Database/SQL",
+        "Performance",
+        "Security",
+        "Compatibility",
+        "Risk-Based Testing"
+      ]
+    },
+    {
+      "category": "Process",
+      "items": [
+        "Software Development Life Cycle (SDLC)",
+        "Software Testing Life Cycle (STLC)",
+        "Requirements Traceability Matrix (RTM)",
+        "Agile/Scrum",
+        "Kanban",
+        "Defect Life Cycle",
+        "Defect Triage",
+        "Root Cause Analysis (RCA)",
+        "Corrective and Preventive Action (CAPA)",
+        "Defect Leakage",
+        "Shift-Left Testing",
+        "Test Data and Environment Management"
+      ]
+    },
+    {
+      "category": "Automation and AI",
+      "items": [
+        "Test Automation Strategy",
+        "Selenium Automation",
+        "Automation Frameworks",
+        "Continuous Testing",
+        "RAG-Based Test Generation",
+        "Agentic Workflows",
+        "Model Context Protocol (MCP) Assisted Automation",
+        "Self-Healing Automation"
+      ]
+    },
+    {
+      "category": "Test Management",
+      "items": [
+        "Jira",
+        "Zephyr",
+        "TestRail"
+      ]
+    },
+    {
+      "category": "Test Automation",
+      "items": [
+        "Selenium",
+        "Appium",
+        "Playwright",
+        "WebdriverIO",
+        "Puppeteer",
+        "REST Assured",
+        "Postman",
+        "Swagger",
+        "TestNG",
+        "Cucumber BDD",
+        "Page Object Model"
+      ]
+    },
+    {
+      "category": "AI-Assisted Engineering",
+      "items": [
+        "Claude",
+        "Cursor",
+        "Kiro",
+        "GitHub Copilot",
+        "ChatGPT"
+      ]
+    },
+    {
+      "category": "Performance and Observability",
+      "items": [
+        "Gatling",
+        "JMeter",
+        "Datadog",
+        "Coralogix",
+        "Firebase",
+        "Bugsnag"
+      ]
+    },
+    {
+      "category": "Programming and Data",
+      "items": [
+        "Java",
+        "JavaScript",
+        "Python",
+        "C#",
+        "SQL",
+        "MySQL",
+        "Redis",
+        "Kafka"
+      ]
+    },
+    {
+      "category": "CI/CD and Platforms",
+      "items": [
+        "Jenkins",
+        "Git",
+        "GitHub",
+        "GitLab",
+        "Bitbucket",
+        "Docker",
+        "Linux",
+        "AWS",
+        "BrowserStack",
+        "Perfecto",
+        "LambdaTest",
+        "Android Studio",
+        "Xcode",
+        "ADB"
+      ]
+    },
+    {
+      "category": "Network Tools",
+      "items": [
+        "Charles Proxy",
+        "mitmproxy"
+      ]
+    }
+  ],
+  "awards": [
+    "Employee of the Year",
+    "Best Performer Award",
+    "Best QA Spot Award",
+    "Spot Award",
+    "Team Award",
+    "Release-delivery improvement recognition"
+  ],
+  "languages": [
+    "English — Fluent",
+    "Kannada — Fluent",
+    "Hindi — Fluent",
+    "Tamil — Intermediate",
+    "Telugu — Intermediate"
+  ]
+}
