@@ -1,0 +1,238 @@
+{
+  "name": "02 - 3 Business Day Follow-up Drafts",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "cbfef587-db19-404e-97af-3964cd390406",
+      "name": "Daily Follow-up Check",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{$env.GOOGLE_SHEET_ID}}/values/Applications!A:K",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "options": {}
+      },
+      "id": "cf10d49a-b651-44eb-b5ac-6f193d4a5ae0",
+      "name": "Read Application Tracker",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows=$json.values || [];\nif (rows.length < 2) return [];\nconst header=rows[0];\nconst data=rows.slice(1);\nfunction businessDaysBetween(start,end){\n let count=0, d=new Date(start); d.setHours(0,0,0,0);\n const last=new Date(end); last.setHours(0,0,0,0);\n while(d<last){ d.setDate(d.getDate()+1); if(d.getDay()!==0 && d.getDay()!==6) count++; }\n return count;\n}\nconst out=[];\nfor (const r of data){\n const [createdAt,from,subject,category,company,role,threadId,messageId,status,lastFollowupAt,notes]=r;\n if (!createdAt || !threadId || !from) continue;\n if (['Replied','Closed','Rejected','Offer','Interview scheduled','Follow-up draft created'].includes(status)) continue;\n const last = lastFollowupAt || createdAt;\n const days=businessDaysBetween(new Date(last),new Date());\n if (days>=3) out.push({json:{createdAt,from,subject,category,company,role,threadId,messageId,status,days,sheetRow:rows.indexOf(r)+1}});\n}\nreturn out;"
+      },
+      "id": "1d0c20e9-f7f8-434b-a992-d7329a1cf9b5",
+      "name": "Find Due Follow-ups",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.OPENAI_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({model:$env.OPENAI_MODEL || 'gpt-4.1-mini',temperature:0.2,messages:[{role:'system',content:'Write a short, polite job application status follow-up email. Do not sound demanding. Ask whether there is an update on the application or next steps. Return JSON only with keys subject and body.'},{role:'user',content:JSON.stringify($json)}]}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "fae2fca0-56af-41a2-a828-17426d9ce0bf",
+      "name": "Generate Follow-up Draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const row=$('Find Due Follow-ups').item.json;\nconst raw=$json.choices?.[0]?.message?.content || '{}';\nlet d; try{d=JSON.parse(raw)}catch(e){return []}\nconst to=(row.from.match(/<([^>]+)>/)||[])[1] || row.from;\nconst mime=[`To: ${to}`,`Subject: ${d.subject || `Follow-up: ${row.subject}`}`,`In-Reply-To: ${row.messageId || ''}`,`References: ${row.messageId || ''}`,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','',d.body || ''].join('\\\\r\\\\n');\nconst encoded=Buffer.from(mime,'utf8').toString('base64').replace(/\\\\+/g,'-').replace(/\\\\//g,'_').replace(/=+$/,'');\nreturn [{json:{raw:encoded,threadId:row.threadId,row}}];"
+      },
+      "id": "b0246f24-17a7-4f14-9114-106f2ff739a8",
+      "name": "Build Follow-up Gmail Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ {message:{raw:$json.raw,threadId:$json.threadId}} }}",
+        "options": {}
+      },
+      "id": "b3abf080-4ca7-443e-97d3-9c009d5c8d1a",
+      "name": "Create Follow-up Draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1180,
+        0
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{$env.GOOGLE_SHEET_ID}}/values/Applications!I{{ $('Build Follow-up Gmail Draft').item.json.row.sheetRow }}:J{{ $('Build Follow-up Gmail Draft').item.json.row.sheetRow }}?valueInputOption=USER_ENTERED",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ {values:[['Follow-up draft created',new Date().toISOString()]]} }}",
+        "options": {}
+      },
+      "id": "fdb7adfc-dcaf-40ca-ad4c-69ff25ed6796",
+      "name": "Mark Follow-up Drafted in Sheet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1420,
+        0
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google OAuth2 API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily Follow-up Check": {
+      "main": [
+        [
+          {
+            "node": "Read Application Tracker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Application Tracker": {
+      "main": [
+        [
+          {
+            "node": "Find Due Follow-ups",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Due Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Generate Follow-up Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Follow-up Draft": {
+      "main": [
+        [
+          {
+            "node": "Build Follow-up Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Follow-up Gmail Draft": {
+      "main": [
+        [
+          {
+            "node": "Create Follow-up Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Follow-up Draft": {
+      "main": [
+        [
+          {
+            "node": "Mark Follow-up Drafted in Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6727e7de-4920-442d-93c3-945bc5e8a268",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

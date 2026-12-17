@@ -1,0 +1,172 @@
+{
+  "id": "careerHoundLink07",
+  "name": "07 - Read Login Link / Code Email (Gmail)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "pinData": {},
+  "nodes": [
+    {
+      "id": "c7000001-0001-4000-8000-000000000001",
+      "name": "Ask For Login Link",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "7e3f4a51-8c9d-4eaf-b12a-3c4d5e6f7a07",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "careerhound-login-link",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "c7000001-0002-4000-8000-000000000002",
+      "name": "Check Token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Only the local job-search scripts may ask: same token as the other job flows.\nconst TOKEN = '__N8N_TOKEN__';\nconst h = $json.headers || {};\nif ((h['x-post-search-token'] || '') !== TOKEN) throw new Error('Wrong or missing x-post-search-token header');\nconst after = parseInt(($json.body || {}).after || '0', 10) || Math.floor(Date.now() / 1000) - 900;\n// Career Hound's login email, received after the run asked for it\n// q: a Gmail search (default: Career Hound's login email); only mail received after `after` counts\nconst q = String(($json.body || {}).q || 'careerhound').replace(/[\\r\\n]/g, ' ').slice(0, 200);\nreturn [{ json: { q: `${q} after:${after}` } }];"
+      }
+    },
+    {
+      "id": "c7000001-0003-4000-8000-000000000003",
+      "name": "Find Login Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "__GMAIL_CREDENTIAL_ID__",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.q }}"
+            },
+            {
+              "name": "maxResults",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "c7000001-0004-4000-8000-000000000004",
+      "name": "Read Login Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "__GMAIL_CREDENTIAL_ID__",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://gmail.googleapis.com/gmail/v1/users/me/messages/' + (($json.messages && $json.messages[0]) ? $json.messages[0].id : 'none') + '?format=full' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "c7000001-0005-4000-8000-000000000005",
+      "name": "Extract Link",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Pull the sign-in link out of the newest Career Hound email (body is base64url, maybe multipart).\nconst msg = $json || {};\nconst texts = [];\nconst walk = p => { if (!p) return; if (p.body && p.body.data) texts.push(Buffer.from(p.body.data.replace(/-/g,'+').replace(/_/g,'/'), 'base64').toString('utf8')); (p.parts || []).forEach(walk); };\nwalk(msg.payload);\nconst all = texts.join('\\n').replace(/&amp;/g, '&');\nconst links = all.match(/https:\\/\\/[^\\s\"'<>]*careerhound[^\\s\"'<>]*/gi) || [];\nconst link = links.find(l => /callback|token|verify|login|signin/i.test(l)) || '';\nconst subject = ((msg.payload || {}).headers || []).find(h => h.name.toLowerCase() === 'subject')?.value || '';\nconst text = all.replace(/<style[\\s\\S]*?<\\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\\s+/g, ' ').slice(0, 4000);\nreturn [{ json: { link, subject, text, received: msg.internalDate ? new Date(+msg.internalDate).toISOString() : '' } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Ask For Login Link": {
+      "main": [
+        [
+          {
+            "node": "Check Token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Token": {
+      "main": [
+        [
+          {
+            "node": "Find Login Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Login Email": {
+      "main": [
+        [
+          {
+            "node": "Read Login Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Login Email": {
+      "main": [
+        [
+          {
+            "node": "Extract Link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

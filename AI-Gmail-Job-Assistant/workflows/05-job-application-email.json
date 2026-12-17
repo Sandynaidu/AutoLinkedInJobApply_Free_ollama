@@ -1,0 +1,92 @@
+{
+  "id": "jobApplyEmail05",
+  "name": "05 - Job Application Email (CV / Resume templates)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "nodes": [
+    {
+      "id": "b1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Receive Application Request",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5c1d2e3f-6a7b-4c8d-9e0f-1a2b3c4d5e05",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "job-application-email",
+        "responseMode": "lastNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "b1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Build Email From Template",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Builds a job application email from the CV / Resume templates (resource/EmailTemplate) and sends it.\n// ===== EDIT HERE =====\nconst TOKEN = '__N8N_TOKEN__';\nconst intro = role => `I understand that you are hiring for the <b>${role}</b> position, and I would like to express my interest in this opportunity.`;\nconst COMMON = [\n  'I bring over 16 years of experience in Quality Engineering, Test Automation, and QA Leadership, currently working as a QA Manager \u2013 Quality Engineering at mPokket Financial Services.',\n  'My expertise spans end-to-end quality engineering, automation strategy, AI-driven testing, and building scalable automation solutions across web, mobile, API, and performance testing.',\n];\nconst DETAILS = ['Current Designation: QA Manager \u2013 Quality Engineering', 'Current Organization: mPokket Financial Services',\n  'Experience: 16+ Years', 'Notice Period: Serving notice', 'Availability: Immediate joiner'];\nconst EXPERTISE = ['Automation: Playwright (Java), Selenium, Appium, REST Assured, Postman',\n  'AI & Next-Gen Testing: RAG-based Test Case Generation, Agentic AI Workflows, Self-Healing Automation, AI-Assisted Engineering',\n  'Performance Testing: Gatling, JMeter', 'Programming: Java, JavaScript, Python, SQL', 'DevOps & CI/CD: Jenkins, Docker, Git, GitHub',\n  'Monitoring & Integrations: Datadog, Kafka, Firebase, Bugsnag',\n  'Domain Expertise: FinTech, E-commerce, Logistics, Biometric Security, e-Learning, Healthcare, HRMS and VMS'];\n// The one paragraph that differs by role, as in the templates.\nconst ROLE_PARAGRAPH = {\n  qa: 'My experience includes end-to-end test ownership, test planning and design, exploratory and regression testing, API and database validation, defect investigation, and release-readiness reporting across web, mobile and backend systems.',\n  sdet: 'My hands-on expertise includes Java-based automation, API and integration testing, reusable test frameworks, CI/CD pipelines, mobile automation, and AI-assisted test generation and script refinement.',\n  automation: 'My hands-on expertise includes building reusable automation frameworks for web, mobile and API testing, integrating automated suites into CI/CD, debugging failures, and using AI tools to improve test coverage and engineering productivity.',\n  lead: 'My experience includes leading test execution and automation initiatives, mentoring engineers, planning QA activities, improving test coverage, and coordinating release readiness across Agile teams.',\n  architect: 'My experience includes designing scalable automation architectures, reusable frameworks, API and integration testing solutions, CI/CD enablement, and AI-assisted quality engineering practices.',\n  leadership: 'My experience includes defining quality strategy, establishing engineering standards and governance, leading QA and automation teams, managing quality metrics, and partnering with engineering and product leadership to improve release confidence and delivery outcomes.',\n};\nfunction group(role) {\n  const r = role.toLowerCase();\n  if (/architect/.test(r)) return 'architect';\n  if (/manager|head|director|\\bvp\\b|vice president/.test(r)) return 'leadership';\n  if (/lead/.test(r)) return 'lead';\n  if (/sdet/.test(r)) return 'sdet';\n  if (/automation/.test(r)) return 'automation';\n  return 'qa';\n}\nconst SIGNATURE = ['<b>Thanks &amp; Regards,</b>', '<b>Sandeep Kumar Krishnappa</b>',\n  'Quality Engineering | Test Automation | AI-Driven Quality Engineering', 'Mobile: __MY_PHONE__', 'Email: __MY_EMAIL__'];\n// ===== END EDIT =====\n\nconst req = $input.first().json;\nif ((req.headers || {})['x-post-search-token'] !== TOKEN) throw new Error('Wrong or missing x-post-search-token header');\nconst b = req.body || {};\nconst to = String(b.to || '').trim();\nif (!/^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$/.test(to)) throw new Error('Bad recipient: ' + to);\nconst esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst role = esc(String(b.role || '').trim());\nif (!role) throw new Error('No role');\nconst doc = b.doc === 'Resume' ? 'Resume' : 'CV';\nconst hl = (Array.isArray(b.highlights) ? b.highlights : []).map(x => esc(String(x))).filter(Boolean).slice(0, 5);\nconst highlights = hl.length > 1 ? hl.slice(0, -1).join(', ') + ' and ' + hl[hl.length - 1] : (hl[0] || '');\nconst remote = b.location !== 'Bangalore';\nconst subject = `Immediate Joiner | ${String(b.role).trim()} | 16 years | ${remote ? 'Remote' : 'Bangalore'}`;\nconst p = t => `<p>${t}</p>`;\nconst ul = items => '<ul>' + items.map(i => `<li>${i}</li>`).join('') + '</ul>';\nconst html = [\n  p('Dear Hiring Manager,'), p(intro(role)), ...COMMON.map(p),\n  '<p><b>Professional Details:</b></p>', ul(DETAILS),\n  '<p><b>Core Technical Expertise:</b></p>', ul(EXPERTISE),\n  p(ROLE_PARAGRAPH[group(role)]),\n  ...(highlights ? [p(`The role's focus on ${highlights} aligns closely with my experience.`)] : []),\n  p(`I have attached my updated <b>${doc}</b> for your consideration. I would appreciate an opportunity to discuss how my experience and technical expertise align with your team's requirements.`),\n  p(remote ? 'I am particularly interested in this remote opportunity, where my experience and expertise can add value.'\n           : 'I am particularly interested in this opportunity in Bangalore, where my experience and expertise can add value.'),\n  p('Looking forward to hearing from you.'),\n  SIGNATURE.join('<br>'),\n].join('\\n');\n\nconst enc = s => Buffer.from(s, 'utf8').toString('base64');\nconst wrap = s => s.replace(/.{76}/g, '$&\\r\\n');\nconst boundary = 'b_' + Date.now().toString(36);\nconst parts = [\n  `To: ${to}`, `Subject: =?UTF-8?B?${enc(subject)}?=`, 'MIME-Version: 1.0',\n  `Content-Type: multipart/mixed; boundary=\"${boundary}\"`, '',\n  `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(enc(`<div style=\"font-family:Arial,sans-serif;font-size:14px\">${html}</div>`)),\n];\nif (b.attachment_b64 && b.attachment_name) {\n  const name = String(b.attachment_name).replace(/[^A-Za-z0-9._ -]/g, '_');\n  parts.push(`--${boundary}`, `Content-Type: application/pdf; name=\"${name}\"`, `Content-Disposition: attachment; filename=\"${name}\"`,\n             'Content-Transfer-Encoding: base64', '', wrap(String(b.attachment_b64).replace(/\\s/g, '')));\n}\nparts.push(`--${boundary}--`, '');\nconst raw = Buffer.from(parts.join('\\r\\n'), 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nreturn [{ json: { raw, to, subject } }];\n"
+      }
+    },
+    {
+      "id": "b1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Send via Gmail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "__GMAIL_CREDENTIAL_ID__",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { raw: $json.raw } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive Application Request": {
+      "main": [
+        [
+          {
+            "node": "Build Email From Template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email From Template": {
+      "main": [
+        [
+          {
+            "node": "Send via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

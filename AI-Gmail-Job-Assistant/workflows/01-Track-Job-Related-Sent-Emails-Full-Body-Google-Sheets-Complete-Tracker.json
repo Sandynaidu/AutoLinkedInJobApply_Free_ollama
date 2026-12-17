@@ -1,0 +1,434 @@
+{
+  "name": "01 - Track Job-Related Sent Emails - Full Body and Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "n1",
+      "name": "Run Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "in:sent newer_than:7d"
+            },
+            {
+              "name": "maxResults",
+              "value": "50"
+            }
+          ]
+        }
+      },
+      "id": "n2",
+      "name": "List Recent Sent Messages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        300
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "RECONNECT Gmail OAuth2",
+          "id": "RECONNECT_GMAIL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "messages",
+        "options": {}
+      },
+      "id": "n3",
+      "name": "Split Sent Messages",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://gmail.googleapis.com/gmail/v1/users/me/messages/' + $json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "full"
+            }
+          ]
+        }
+      },
+      "id": "n4",
+      "name": "Fetch Gmail Full MIME Payload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        300
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "RECONNECT Gmail OAuth2",
+          "id": "RECONNECT_GMAIL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const m=$json; function dec(s){return s?Buffer.from(s.replace(/-/g,'+').replace(/_/g,'/'),'base64').toString('utf8'):'';} function qp(s){return s.replace(/=\\r?\\n/g,'').replace(/=([0-9A-F]{2})/gi,(_,h)=>String.fromCharCode(parseInt(h,16)));} const h={}; for(const x of (m.payload?.headers||[]))h[x.name.toLowerCase()]=x.value; const parts=[]; function walk(p){if(!p)return;if(p.mimeType==='text/plain'&&p.body?.data)parts.push(qp(dec(p.body.data)));for(const x of(p.parts||[]))walk(x);} walk(m.payload); const addr=s=>{const a=(s||'').match(/<([^>]+)>/);return (a?a[1]:s||'').trim();}; const body=parts.join('\\n\\n').trim(); return {json:{messageId:m.id,threadId:m.threadId,from:addr(h.from),to:addr(h.to),subject:h.subject||'',sentAt:m.internalDate?new Date(Number(m.internalDate)).toISOString():'',body:body||m.snippet||'',hasFullBody:!!body,contentSource:body?'full_body':'snippet_only',category:'',isJobRelated:false,reason:'',requiresManualReview:true}};"
+      },
+      "id": "n5",
+      "name": "Normalize Full Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {model:'gpt-4.1-mini',temperature:0,response_format:{type:'json_object'},messages:[{role:'system',content:'Classify the latest outgoing email only; ignore quoted history. Return JSON with category, isJobRelated, reason, requiresManualReview. Categories: JOB_APPLICATION, RECRUITER_FOLLOWUP, INTERVIEW_SCHEDULING, REJECTION, OFFER, SALARY_NEGOTIATION, OTHER. Set manual review true if unclear.'},{role:'user',content:'From: '+$json.from+'\\nTo: '+$json.to+'\\nSubject: '+$json.subject+'\\nBody: '+$json.body}]} }}"
+      },
+      "id": "n6",
+      "name": "Classify Job-Related Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "RECONNECT OpenAI Header Auth",
+          "id": "RECONNECT_OPENAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const raw=$json.choices?.[0]?.message?.content||'{}'; let c; try{c=JSON.parse(raw)}catch(e){c={category:'OTHER',isJobRelated:false,reason:'Invalid classifier JSON',requiresManualReview:true}} return {json:{...$('Normalize Full Email').item.json,...c}};"
+      },
+      "id": "n7",
+      "name": "Parse Classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.isJobRelated}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{$json.requiresManualReview}}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n8",
+      "name": "Is Trackable Job Email",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/1kfJqeeR3lpWxwosmq_O741gCfpVc1-1Fk2M0jBc0t2Q/values/Applications!A:M",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api"
+      },
+      "id": "n9",
+      "name": "Read Existing Tracker Rows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        180
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "RECONNECT Google Sheets OAuth2",
+          "id": "RECONNECT_SHEETS"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const rows=$json.values||[]; const e=$('Parse Classification').item.json; const head=rows[0]||[]; const mi=head.indexOf('Message ID'), ti=head.indexOf('Thread ID'); const dup=rows.slice(1).some(r=>(mi>=0&&r[mi]===e.messageId)||(ti>=0&&r[ti]===e.threadId)); return {json:{...e,isDuplicate:dup}};"
+      },
+      "id": "n10",
+      "name": "Check Duplicate Message or Thread",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{$json.isDuplicate}}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n11",
+      "name": "Is New Conversation",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/1kfJqeeR3lpWxwosmq_O741gCfpVc1-1Fk2M0jBc0t2Q/values/Applications!A:M:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ {values:[[new Date().toISOString(),$json.to,'','',$json.subject,$json.threadId,$json.sentAt,'No',0,'Waiting','',$json.messageId,'Category: '+$json.category+'; '+($json.reason||'')]]} }}"
+      },
+      "id": "n12",
+      "name": "Append Job Email to Google Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        180
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "RECONNECT Google Sheets OAuth2",
+          "id": "RECONNECT_SHEETS"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "List Recent Sent Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Recent Sent Messages": {
+      "main": [
+        [
+          {
+            "node": "Split Sent Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Sent Messages": {
+      "main": [
+        [
+          {
+            "node": "Fetch Gmail Full MIME Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Gmail Full MIME Payload": {
+      "main": [
+        [
+          {
+            "node": "Normalize Full Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Full Email": {
+      "main": [
+        [
+          {
+            "node": "Classify Job-Related Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Job-Related Email": {
+      "main": [
+        [
+          {
+            "node": "Parse Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classification": {
+      "main": [
+        [
+          {
+            "node": "Is Trackable Job Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Trackable Job Email": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Tracker Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Read Existing Tracker Rows": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate Message or Thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate Message or Thread": {
+      "main": [
+        [
+          {
+            "node": "Is New Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New Conversation": {
+      "main": [
+        [
+          {
+            "node": "Append Job Email to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "5f865866-1623-45c3-a482-586750a85ea2",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

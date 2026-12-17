@@ -1,0 +1,92 @@
+{
+  "id": "linkedinPosts04",
+  "name": "04 - LinkedIn Hiring Posts Email",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "Receive Post Search Results",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0b9e8f62-4d7c-4a7e-9a51-6f3c2d1e0a04",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "linkedin-hiring-posts",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Builds the results email. The recipient is fixed here, not taken from the request.\nconst TO = '__MY_EMAIL__';\nconst TOKEN = '__N8N_TOKEN__';\nconst req = $input.first().json;\nif ((req.headers || {})['x-post-search-token'] !== TOKEN) throw new Error('Wrong or missing x-post-search-token header');\nconst body = req.body || {};\nconst subject = String(body.subject || 'LinkedIn hiring posts');\nconst html = String(body.html || '<p>No results.</p>');\nconst b64 = s => Buffer.from(s, 'utf8').toString('base64');\n// Optional attachments: [{name, b64}] (e.g. the tailored CVs of the Career Hound run).\nconst files = Array.isArray(body.attachments) ? body.attachments.filter(a => a && a.name && a.b64) : [];\nconst wrap = s => s.replace(/.{76}/g, '$&\\r\\n');\nlet mime;\nif (!files.length) {\n  mime = [\n    `To: ${TO}`,\n    `Subject: =?UTF-8?B?${b64(subject)}?=`,\n    'MIME-Version: 1.0',\n    'Content-Type: text/html; charset=UTF-8',\n    'Content-Transfer-Encoding: base64',\n    '',\n    wrap(b64(html)),\n  ].join('\\r\\n');\n} else {\n  const B = 'summary_' + Date.now();\n  const parts = [\n    `To: ${TO}`, `Subject: =?UTF-8?B?${b64(subject)}?=`, 'MIME-Version: 1.0',\n    `Content-Type: multipart/mixed; boundary=\"${B}\"`, '',\n    `--${B}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64(html)),\n  ];\n  for (const f of files) {\n    const name = String(f.name).replace(/[^A-Za-z0-9._ -]/g, '_');\n    parts.push(`--${B}`, `Content-Type: application/pdf; name=\"${name}\"`, `Content-Disposition: attachment; filename=\"${name}\"`,\n               'Content-Transfer-Encoding: base64', '', wrap(String(f.b64)));\n  }\n  parts.push(`--${B}--`, '');\n  mime = parts.join('\\r\\n');\n}\nconst raw = Buffer.from(mime, 'utf8').toString('base64').replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');\nreturn [{ json: { raw, subject, count: body.count || 0 } }];\n"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Send via Gmail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "__GMAIL_CREDENTIAL_ID__",
+          "name": "Gmail account"
+        }
+      },
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { raw: $json.raw } }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Receive Post Search Results": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Send via Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}

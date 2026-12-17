@@ -1,0 +1,301 @@
+{
+  "name": "01 - Gmail AI Reply Drafts and Tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "labelIds": [
+            "INBOX"
+          ]
+        }
+      },
+      "id": "6aa6d625-1eda-439e-bd0d-dceeb1d94ffb",
+      "name": "New Gmail Message",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "name": "Gmail OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $json;\nconst headers = e.payload?.headers || e.headers || [];\nconst getHeader = (n) => headers.find(h => (h.name || '').toLowerCase() === n.toLowerCase())?.value;\nconst from = e.from || getHeader('From') || '';\nconst subject = e.subject || getHeader('Subject') || '(no subject)';\nconst body = e.textPlain || e.text || e.snippet || e.body || '';\nconst messageId = e.id || e.messageId || '';\nconst threadId = e.threadId || '';\nconst lower = `${subject}\\n${body}`.toLowerCase();\nlet category = 'other';\nif (/interview|schedule.*call|calendar invite|technical round|screening/.test(lower)) category='interview';\nelse if (/rejected|unfortunately|not moving forward|regret to inform/.test(lower)) category='rejection';\nelse if (/offer letter|employment offer|compensation package/.test(lower)) category='offer';\nelse if (/assessment|coding test|take-home|assignment/.test(lower)) category='assessment';\nelse if (/application received|thank you for applying|application.*(received|submitted)/.test(lower)) category='application_acknowledgement';\nelse if (/recruiter|hiring manager|job application|position|role|resume|cv|shortlist|next steps/.test(lower)) category='recruiter_update';\nreturn [{json:{from,subject,body,messageId,threadId,category,receivedAt:e.internalDate ? new Date(Number(e.internalDate)).toISOString() : new Date().toISOString()}}];"
+      },
+      "id": "e1559950-7bca-4a27-b256-2307cd69b78f",
+      "name": "Normalize Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.OPENAI_API_KEY}}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({model: $env.OPENAI_MODEL || 'gpt-4.1-mini', temperature: 0.2, messages: [{role:'system', content:'You are a careful job-search email assistant. Draft concise, warm, professional replies for Sandeep, an experienced Quality Engineering / QA leader with 16+ years in FinTech, automation, performance engineering and team leadership. Never invent facts, dates, compensation, interview availability or promises. Do not send emails. Return JSON only: {\"shouldDraft\": boolean, \"reason\": string, \"replySubject\": string, \"replyBody\": string, \"category\": string, \"company\": string, \"role\": string}. For rejection, offer, interview scheduling, assessment instructions, legal/contractual matters, or unclear/high-stakes messages set shouldDraft=false and explain why. For routine recruiter updates and acknowledgements, draft a polite response. Do not create a follow-up here.'},{role:'user', content: JSON.stringify($('Normalize Email').first().json)}]}) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "2b145b08-6797-4871-be02-edd82bb2d68a",
+      "name": "Draft Reply with OpenAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $('Normalize Email').first().json;\nconst raw = $json.choices?.[0]?.message?.content || '';\nlet decision;\ntry { decision = JSON.parse(raw); } catch (e) {\n  decision = {shouldDraft:false, reason:'AI response was not valid JSON; manual review required.', replySubject:'', replyBody:'', category:original.category, company:'', role:''};\n}\nreturn [{json:{...original,...decision}}];"
+      },
+      "id": "3999a5ae-aa18-4121-89cb-5742a3f345e0",
+      "name": "Parse AI Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e3247924-4041-4cf5-9d1f-b60700263c4a",
+              "leftValue": "={{$json.shouldDraft}}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "154ebf76-7102-4edb-a1a1-575bc8c558b0",
+      "name": "Only Routine Drafts",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        930,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e=$json;\nconst to=(e.from.match(/<([^>]+)>/)||[])[1] || e.from;\nconst subject = e.replySubject || (e.subject.startsWith('Re:') ? e.subject : `Re: ${e.subject}`);\nconst body = e.replyBody || '';\nconst safe = s => String(s).replace(/[\\\\r\\\\n]+/g,' ').trim();\nconst mime = [`To: ${safe(to)}`,`Subject: ${safe(subject)}`,`In-Reply-To: ${e.messageId || ''}`,`References: ${e.messageId || ''}`,'MIME-Version: 1.0','Content-Type: text/plain; charset=UTF-8','',body].join('\\\\r\\\\n');\nconst raw = Buffer.from(mime,'utf8').toString('base64').replace(/\\\\+/g,'-').replace(/\\\\//g,'_').replace(/=+$/,'');\nreturn [{json:{raw,threadId:e.threadId, ...e}}];"
+      },
+      "id": "08a269cc-bcd8-4ce8-8efc-6305efd4964a",
+      "name": "Build Gmail Draft",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ {message:{raw:$json.raw,threadId:$json.threadId}} }}",
+        "options": {}
+      },
+      "id": "a3cf1245-7251-4cbd-85e9-edefcc39e32e",
+      "name": "Create Gmail Draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1400,
+        -100
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{$env.GOOGLE_SHEET_ID}}/values/Applications!A:K:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "body": "={{ {values:[[ $('Parse AI Decision').first().json.receivedAt, $('Parse AI Decision').first().json.from, $('Parse AI Decision').first().json.subject, $('Parse AI Decision').first().json.category, $('Parse AI Decision').first().json.company || '', $('Parse AI Decision').first().json.role || '', $('Parse AI Decision').first().json.threadId, $('Parse AI Decision').first().json.messageId, 'Draft created', '', '']] } }}",
+        "options": {}
+      },
+      "id": "2bbb341f-6edd-4ae0-b03c-09ba5643db15",
+      "name": "Append Application Tracker Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1640,
+        -100
+      ],
+      "credentials": {
+        "googleOAuth2Api": {
+          "name": "Google OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "9f87c71a-8d63-46f9-84b5-be08d42105ce",
+      "name": "Manual Review Required",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        160
+      ]
+    }
+  ],
+  "connections": {
+    "New Gmail Message": {
+      "main": [
+        [
+          {
+            "node": "Normalize Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Email": {
+      "main": [
+        [
+          {
+            "node": "Draft Reply with OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Reply with OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Decision": {
+      "main": [
+        [
+          {
+            "node": "Only Routine Drafts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Routine Drafts": {
+      "main": [
+        [
+          {
+            "node": "Build Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Manual Review Required",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Gmail Draft": {
+      "main": [
+        [
+          {
+            "node": "Create Gmail Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Gmail Draft": {
+      "main": [
+        [
+          {
+            "node": "Append Application Tracker Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "5f558394-2435-4155-902e-3e3fc990e2d8",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

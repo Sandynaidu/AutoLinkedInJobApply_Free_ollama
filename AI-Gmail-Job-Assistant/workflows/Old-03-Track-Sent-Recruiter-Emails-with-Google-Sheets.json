@@ -1,0 +1,160 @@
+{
+  "name": "01 - Track Sent Recruiter Emails - Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "b2c3d4e5-1111-4aaa-8aaa-111111111111",
+      "name": "Check Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 50,
+        "filters": {
+          "q": "in:sent newer_than:7d"
+        }
+      },
+      "id": "b2c3d4e5-2222-4aaa-8aaa-222222222222",
+      "name": "Get Sent Gmail Messages",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const m = $json;\nconst headers = m.payload?.headers || [];\nconst headerMap = Object.fromEntries(\n  headers.map(h => [(h.name || '').toLowerCase(), h.value || ''])\n);\nconst to = m.to || headerMap.to || '';\nconst from = m.from || headerMap.from || '';\nconst subject = m.subject || headerMap.subject || '';\nconst sentAt = m.internalDate\n  ? new Date(Number(m.internalDate)).toISOString()\n  : (m.date || headerMap.date || new Date().toISOString());\n\nreturn {\n  json: {\n    messageId: m.id || '',\n    threadId: m.threadId || '',\n    from,\n    to,\n    subject,\n    sentAt,\n    snippet: m.snippet || '',\n    labelIds: m.labelIds || []\n  }\n};"
+      },
+      "id": "b2c3d4e5-3333-4aaa-8aaa-333333333333",
+      "name": "Normalize Sent Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/1kfJqeeR3lpWxwosmq_O741gCfpVc1-1Fk2M0jBc0t2Q/values/Applications!A:M:append",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "valueInputOption",
+              "value": "USER_ENTERED"
+            },
+            {
+              "name": "insertDataOption",
+              "value": "INSERT_ROWS"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { values: [[ $json.sentAt, $json.to, '', '', $json.subject, $json.threadId, $json.sentAt, 'No', 0, 'Waiting', '', $json.messageId, 'Captured from Gmail Sent; classify recruiter relevance before enabling follow-up'] ] } }}",
+        "options": {}
+      },
+      "id": "b2c3d4e5-4444-4aaa-8aaa-444444444444",
+      "name": "Append Sent Email to Google Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "SETUP BEFORE TESTING\\n1. Select your Google OAuth2 API credential on the Sheets node. It must have https://www.googleapis.com/auth/spreadsheets scope.\\n2. The spreadsheet ID is prefilled from the ID previously provided in this project. The URL in the latest message ( /spreadsheets/d/edit?gid=0 ) is missing its spreadsheet ID.\\n3. The target tab must be named Applications and have the 13 tracker headers in columns A:M.\\n4. IMPORTANT: this starter appends every sent email returned by the Gmail query. It does NOT yet classify recruiter emails or deduplicate messages. Do not activate until those safeguards are added and tested.\\n5. Keep inactive. This workflow does not send emails.",
+        "height": 300,
+        "width": 430
+      },
+      "id": "b2c3d4e5-5555-4aaa-8aaa-555555555555",
+      "name": "Read Before Activation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Check Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Sent Gmail Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sent Gmail Messages": {
+      "main": [
+        [
+          {
+            "node": "Normalize Sent Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Sent Message": {
+      "main": [
+        [
+          {
+            "node": "Append Sent Email to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "b2c3d4e5-6666-4aaa-8aaa-666666666666",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,441 @@
+{
+  "name": "01 - Track Job-Related Sent Emails - Full Body and Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "9a6b966a-63e8-4c88-89e6-6d65af1d3d85",
+      "name": "Run Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        160,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 50,
+        "filters": {
+          "q": "in:sent newer_than:7d"
+        }
+      },
+      "id": "272add05-02b8-4838-9269-ed9ff5a627f1",
+      "name": "Get Sent Messages",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        400,
+        360
+      ],
+      "notes": "Select your Gmail OAuth credential."
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "get",
+        "messageId": "={{ $json.id }}",
+        "options": {
+          "simplify": false
+        }
+      },
+      "id": "7c3ca1c6-38fa-4bdc-ad69-d8665710cce7",
+      "name": "Get Full Message Metadata",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        640,
+        360
+      ],
+      "notes": "Select your Gmail OAuth credential."
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://gmail.googleapis.com/gmail/v1/users/me/messages/{{ $json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "gmailOAuth2",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "format",
+              "value": "full"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e1be75e4-35e0-4381-93fb-c802e58dd961",
+      "name": "Fetch Gmail Full MIME Payload",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        360
+      ],
+      "notes": "Select your Gmail OAuth2 credential if it is not automatically selected. It must have Gmail read access. This calls the Gmail API with format=full to retrieve MIME parts and body data."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const m = $json;\nconst headers = m.payload?.headers || [];\nconst h = Object.fromEntries(headers.map(x => [(x.name || '').toLowerCase(), x.value || '']));\n\nfunction decodeBase64Url(data) {\n  if (!data) return '';\n  try {\n    const normalized = data.replace(/-/g, '+').replace(/_/g, '/');\n    return Buffer.from(normalized, 'base64').toString('utf8');\n  } catch (e) { return ''; }\n}\nfunction htmlToText(html) {\n  return html.replace(/<style[\\\\s\\\\S]*?<\\\\/style>/gi, ' ')\n    .replace(/<script[\\\\s\\\\S]*?<\\\\/script>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/\\\\s+/g, ' ').trim();\n}\nfunction collectParts(part, found = { plain: '', html: '' }) {\n  if (!part) return found;\n  const mime = (part.mimeType || '').toLowerCase();\n  const data = part.body?.data;\n  if (data) {\n    const decoded = decodeBase64Url(data);\n    if (mime === 'text/plain' && !found.plain) found.plain = decoded;\n    if (mime === 'text/html' && !found.html) found.html = decoded;\n  }\n  for (const child of (part.parts || [])) collectParts(child, found);\n  return found;\n}\nconst bodies = collectParts(m.payload);\nconst body = m.textPlain || m.text || bodies.plain ||\n  (bodies.html ? htmlToText(bodies.html) : '') || m.snippet || '';\nconst sentAt = m.internalDate\n  ? new Date(Number(m.internalDate)).toISOString()\n  : (h.date || m.date || '');\nconst from = m.From || m.from || h.from || '';\nconst to = m.To || m.to || h.to || '';\nconst subject = m.Subject || m.subject || h.subject || '(no subject)';\nfunction extractEmail(value) {\n  if (!value) return '';\n  const match = value.match(/<([^>]+)>/);\n  return (match ? match[1] : value).trim().replace(/^[\"']|[\"']$/g, '');\n}\nreturn { json: {\n  messageId: m.id || '',\n  threadId: m.threadId || '',\n  from: extractEmail(from),\n  to: extractEmail(to),\n  subject,\n  sentAt,\n  body: body.slice(0, 20000),\n  snippet: m.snippet || '',\n  labelIds: (m.labelIds || m.labels || []).map(x => typeof x === 'string' ? x : (x.name || x.id)),\n  contentSource: (m.textPlain || m.text || bodies.plain || bodies.html) ? 'full_body' : 'snippet_only'\n}};"
+      },
+      "id": "5ee8e9a5-97d9-4c82-b8b9-db2ffa6caff0",
+      "name": "Normalize Full Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { model: 'gpt-4.1-mini', temperature: 0, response_format: { type: 'json_object' }, messages: [ { role: 'system', content: 'Classify whether this SENT email is related to the user applying for a job or communicating with a recruiter/hiring manager about employment. Return JSON only with keys: job_related (boolean), category (one of job_application,recruiter_outreach,resume_submission,interview_followup,job_inquiry,other), company (string or empty), job_role (string or empty), confidence (number 0 to 1), reason (short string). Include applications, CV/resume submissions, recruiter outreach and job follow-ups. Exclude personal, newsletters, promotions, receipts, unrelated business messages. If uncertain, set job_related false and confidence below 0.7.' }, { role: 'user', content: 'From: ' + $json.from + '\\\\nTo: ' + $json.to + '\\\\nSubject: ' + $json.subject + '\\\\nDate: ' + $json.sentAt + '\\\\nBody: ' + $json.body } ] } }}",
+        "options": {}
+      },
+      "id": "0272c178-ee52-45a2-aeee-b9aa7b68881c",
+      "name": "Classify Job-Related Email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        360
+      ],
+      "notes": "Select HTTP Header Auth credential. Header name Authorization; value Bearer YOUR_OPENAI_API_KEY."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const original = $('Normalize Full Email').item.json;\nconst content = $json.choices?.[0]?.message?.content || '';\nlet d;\ntry { d = JSON.parse(content); } catch {\n  return {json:{...original, job_related:false, category:'manual_review', company:'', job_role:'', confidence:0, classificationReason:'Could not parse AI response'}};\n}\nreturn {json:{\n ...original,\n job_related:d.job_related === true && Number(d.confidence || 0) >= 0.7,\n category:d.category || 'other',\n company:d.company || '',\n job_role:d.job_role || '',\n confidence:Number(d.confidence || 0),\n classificationReason:d.reason || ''\n}};"
+      },
+      "id": "b95208f5-2d84-46f6-b9cc-452338167364",
+      "name": "Parse Classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1600,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "24b1fe92-3da0-4cfa-989e-e6f295c38127",
+              "leftValue": "={{ $json.job_related }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a9844d59-bd8b-4fda-9bcf-3b554fd5aceb",
+      "name": "Only Job-Related Emails",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1820,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/1kfJqeeR3lpWxwosmq_O741gCfpVc1-1Fk2M0jBc0t2Q/values/Applications!A:M",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "options": {}
+      },
+      "id": "6d9c54f2-7b2b-438b-b0a1-2eb3ed800a26",
+      "name": "Read Existing Tracker Rows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2040,
+        240
+      ],
+      "notes": "Select Google OAuth2 API credential with spreadsheets scope."
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const current = $('Parse Classification').item.json;\nconst rows = Array.isArray($json.values) ? $json.values : [];\nconst knownIds = new Set(rows.slice(1).map(row => String(row[11] || '').trim()).filter(Boolean));\nconst knownThreads = new Set(rows.slice(1).map(row => String(row[5] || '').trim()).filter(Boolean));\nconst messageId = String(current.messageId || '').trim();\nconst threadId = String(current.threadId || '').trim();\nconst duplicate = (messageId && knownIds.has(messageId)) || (threadId && knownThreads.has(threadId));\nreturn {json:{...current, isNew:!duplicate, duplicateReason:duplicate?'Message ID or Thread ID already exists':''}};"
+      },
+      "id": "04924ba7-1161-4118-9182-e3ea51d68c6d",
+      "name": "Check Duplicate Message and Thread",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2260,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "45150d9b-49ef-4449-9412-1e142f154302",
+              "leftValue": "={{ $json.isNew }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7dae0ca1-6e20-4873-9a9d-a25fa8898790",
+      "name": "Only New Conversations",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2480,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://sheets.googleapis.com/v4/spreadsheets/1kfJqeeR3lpWxwosmq_O741gCfpVc1-1Fk2M0jBc0t2Q/values/Applications!A:M:append",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "valueInputOption",
+              "value": "USER_ENTERED"
+            },
+            {
+              "name": "insertDataOption",
+              "value": "INSERT_ROWS"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { values: [[ $json.sentAt, $json.to, $json.company, $json.job_role, $json.subject, $json.threadId, $json.sentAt, 'No', 0, 'Waiting', '', $json.messageId, 'Category: ' + $json.category + '; Confidence: ' + $json.confidence + '; ' + $json.classificationReason ]] } }}",
+        "options": {}
+      },
+      "id": "c38c1c03-8f23-439e-89db-cea2f931fc38",
+      "name": "Append New Job Email to Google Sheets",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2700,
+        160
+      ],
+      "notes": "Select Google OAuth2 API credential with spreadsheets scope."
+    },
+    {
+      "parameters": {
+        "content": "SETUP BEFORE TESTING\\n1. Select Gmail OAuth credential on Get Sent Messages and Get Full Message Metadata.\\n2. On Fetch Gmail Full MIME Payload, select Gmail OAuth2 credential if needed. It must have Gmail read access (gmail.readonly or broader). If your n8n version does not offer gmailOAuth2 for HTTP Request, use Generic OAuth2 API credential configured for Google with Gmail readonly scope.\\n3. Select OpenAI HTTP Header Auth credential on classifier: Authorization = Bearer YOUR_OPENAI_API_KEY.\\n4. Select Google OAuth2 API credential on both Sheets nodes with spreadsheets scope.\\n5. Spreadsheet ID is prefilled from the previously supplied project ID. Tab must be Applications, with 13 tracker headers A:M.\\n6. Workflow checks message ID and thread ID; it stores one row per conversation. It does not store every sent message in a thread.\\n7. It scans the last 7 days every 15 minutes. Test duplicate handling and field mapping before activation.\\n8. This workflow only records emails; it does not send follow-ups. Keep inactive until all tests pass.",
+        "height": 450,
+        "width": 540
+      },
+      "id": "9b4b1b92-ae4e-42f4-9347-4435475047db",
+      "name": "Setup and Safety Notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        20
+      ]
+    }
+  ],
+  "connections": {
+    "Run Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Sent Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sent Messages": {
+      "main": [
+        [
+          {
+            "node": "Get Full Message Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Full Message Metadata": {
+      "main": [
+        [
+          {
+            "node": "Fetch Gmail Full MIME Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Gmail Full MIME Payload": {
+      "main": [
+        [
+          {
+            "node": "Normalize Full Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Full Email": {
+      "main": [
+        [
+          {
+            "node": "Classify Job-Related Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Job-Related Email": {
+      "main": [
+        [
+          {
+            "node": "Parse Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classification": {
+      "main": [
+        [
+          {
+            "node": "Only Job-Related Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Job-Related Emails": {
+      "main": [
+        [
+          {
+            "node": "Read Existing Tracker Rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Read Existing Tracker Rows": {
+      "main": [
+        [
+          {
+            "node": "Check Duplicate Message and Thread",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Duplicate Message and Thread": {
+      "main": [
+        [
+          {
+            "node": "Only New Conversations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only New Conversations": {
+      "main": [
+        [
+          {
+            "node": "Append New Job Email to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "535a95db-5d4a-4275-9f49-6e6ec25632cb",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

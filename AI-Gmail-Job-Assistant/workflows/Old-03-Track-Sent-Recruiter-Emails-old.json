@@ -1,0 +1,107 @@
+{
+  "name": "01 - Track Sent Recruiter Emails",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-1111-4aaa-8aaa-111111111111",
+      "name": "Check Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "getAll",
+        "returnAll": false,
+        "limit": 50,
+        "filters": {
+          "q": "in:sent newer_than:7d"
+        }
+      },
+      "id": "a1b2c3d4-2222-4aaa-8aaa-222222222222",
+      "name": "Get Sent Gmail Messages",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const m = $json;\n\n// Gmail's Get Many operation may return message metadata only.\n// Preserve IDs and normalize common fields; a later workflow step\n// should fetch the full message/thread before AI classification.\nconst headers = m.payload?.headers || [];\nconst headerMap = Object.fromEntries(\n  headers.map(h => [(h.name || '').toLowerCase(), h.value || ''])\n);\n\nconst to = m.to || headerMap.to || '';\nconst from = m.from || headerMap.from || '';\nconst subject = m.subject || headerMap.subject || '';\nconst sentAt = m.internalDate\n  ? new Date(Number(m.internalDate)).toISOString()\n  : (m.date || headerMap.date || '');\n\nreturn {\n  json: {\n    messageId: m.id || '',\n    threadId: m.threadId || '',\n    from,\n    to,\n    subject,\n    sentAt,\n    snippet: m.snippet || '',\n    labelIds: m.labelIds || [],\n    source: 'gmail_sent',\n    needsFullMessageFetch: !m.payload || !m.payload.body\n  }\n};"
+      },
+      "id": "a1b2c3d4-3333-4aaa-8aaa-333333333333",
+      "name": "Normalize Sent Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "content": "SETUP REQUIRED\\n1. Open 'Get Sent Gmail Messages'.\\n2. Select your existing Gmail OAuth2 credential.\\n3. Execute the Gmail node and verify it returns sent-message IDs, thread IDs, recipients and subjects.\\n4. This starter retrieves and normalizes sent messages only. It does NOT yet classify recruiters, deduplicate rows, fetch full email bodies, write to Google Sheets, or send follow-ups.\\n5. Keep this workflow inactive until the remaining steps are configured and tested.",
+        "height": 260,
+        "width": 390
+      },
+      "id": "a1b2c3d4-4444-4aaa-8aaa-444444444444",
+      "name": "Read Before Activation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        40
+      ]
+    }
+  ],
+  "connections": {
+    "Check Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Sent Gmail Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Sent Gmail Messages": {
+      "main": [
+        [
+          {
+            "node": "Normalize Sent Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a1b2c3d4-5555-4aaa-8aaa-555555555555",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
